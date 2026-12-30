@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.8.0](https://github.com/Second-Dawn-Lab/dawn-core/compare/v0.7.1...v0.8.0) (2026-12-30)
+
+
+### Features
+
+* add Ukrainian language (translation packs, dictionary, detection, splitter, tone checks) ([dffc442](https://github.com/Second-Dawn-Lab/dawn-core/commit/dffc442598279a710374f4f9d0ad9e840bc1ab79))
+
+
+### Bug Fixes
+
+* **hotkeys:** keep shortcuts working after a stuck modifier key or a removed keyboard hook, and log it ([dffc442](https://github.com/Second-Dawn-Lab/dawn-core/commit/dffc442598279a710374f4f9d0ad9e840bc1ab79))
+* **quality:** check that a polished translation keeps the meaning of the source, without blocking typo fixes ([dffc442](https://github.com/Second-Dawn-Lab/dawn-core/commit/dffc442598279a710374f4f9d0ad9e840bc1ab79))
+* **quality:** no "&lt;language&gt;:" label in front of polished text; keep translated "Note:" lines ([dffc442](https://github.com/Second-Dawn-Lab/dawn-core/commit/dffc442598279a710374f4f9d0ad9e840bc1ab79))
+* **quality:** reject a translation answered in another language, Latin scripts included ([dffc442](https://github.com/Second-Dawn-Lab/dawn-core/commit/dffc442598279a710374f4f9d0ad9e840bc1ab79))
+
 ## [0.7.1](https://github.com/Second-Dawn-Lab/dawn-core/compare/v0.7.0...v0.7.1) (2026-11-27)
 
 
