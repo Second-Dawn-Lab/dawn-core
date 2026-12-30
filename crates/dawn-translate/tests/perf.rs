@@ -13,10 +13,10 @@ use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use dawn_models::{Catalog, InstallOptions, ModelStore};
-use dawn_translate::{split_sentences, Ct2Engine, Ct2Options, TranslateOptions};
 use ct2rs::tokenizers::sentencepiece::Tokenizer;
 use ct2rs::{Config, TranslationOptions, Translator};
+use dawn_models::{Catalog, InstallOptions, ModelStore};
+use dawn_translate::{split_sentences, Ct2Engine, Ct2Options, TranslateOptions};
 
 /// A stand-in written to contain the usual German traps for a sentence splitter.
 const STANDIN: &str = "Die Stadt Freiburg im Breisgau gehört zu den sonnigsten Orten Deutschlands und zieht jedes Jahr mehr als 1.000.000 Besucher an. Dr. Müller, der seit 2015 an der Universität lehrt, erklärt, dass sich die Altstadt z. B. wegen der Bächle, der kleinen Wasserkanäle, von anderen Städten unterscheidet. Viele Gäste kommen im Sommer, bzw. im Frühherbst, um die Weinberge zu besuchen, die ca. 20 Minuten vom Zentrum entfernt liegen. Prof. Schmidt weist darauf hin, dass die Preise für Unterkünfte, Restaurants usw. in dieser Zeit um etwa 15 % steigen können. Am 3. Oktober feiern die Einwohner den Tag der Deutschen Einheit; an diesem Tag sind die Geschäfte geschlossen, aber die Cafés bleiben geöffnet. Wer das Münster besichtigen möchte, sollte früh kommen, denn gegen Mittag stehen oft mehr als 200 Personen vor dem Eingang. Außerdem lohnt sich ein Ausflug auf den Schlossberg, von dem man bei klarem Wetter bis zu den Vogesen sehen kann. Die Stadtverwaltung bittet alle Besucher, den Müll zu trennen und, wenn möglich, mit dem Fahrrad oder der Straßenbahn zu fahren. Das Netz der Radwege ist über 400 km lang, und die Stadt investiert jedes Jahr rund 2,5 Mio. Euro in dessen Ausbau. Wer Fragen hat, kann sich im Besucherzentrum (Tel. 0761 / 12345) informieren; dort arbeiten freundliche Mitarbeiter, die mehrere Sprachen sprechen.";
@@ -31,12 +31,25 @@ fn passages() -> [(&'static str, &'static str); 2] {
 // --- helpers ----------------------------------------------------------------------------------
 
 fn store_with_german() -> (ModelStore, Arc<Catalog>, PathBuf) {
-    let root: PathBuf = std::env::temp_dir().join(format!("dawn-perf-store-{}", std::process::id()));
+    let root: PathBuf =
+        std::env::temp_dir().join(format!("dawn-perf-store-{}", std::process::id()));
     let store = ModelStore::new(&root);
     let catalog = Arc::new(Catalog::bundled());
     let cancel = AtomicBool::new(false);
-    store.install_language(&catalog, "de", &InstallOptions { proxy: None, cancel: &cancel }, &mut |_| {}).expect("install de");
-    let (_, dir) = store.find_model(&catalog, "de", "en").expect("de->en installed");
+    store
+        .install_language(
+            &catalog,
+            "de",
+            &InstallOptions {
+                proxy: None,
+                cancel: &cancel,
+            },
+            &mut |_| {},
+        )
+        .expect("install de");
+    let (_, dir) = store
+        .find_model(&catalog, "de", "en")
+        .expect("de->en installed");
     (store, catalog, dir)
 }
 
@@ -50,21 +63,40 @@ fn median(mut runs: Vec<Duration>) -> Duration {
 }
 
 fn load(dir: &PathBuf, threads: usize) -> Translator<Tokenizer> {
-    let config = Config { num_threads_per_replica: threads, ..Config::default() };
+    let config = Config {
+        num_threads_per_replica: threads,
+        ..Config::default()
+    };
     Translator::with_tokenizer(dir, Tokenizer::new(dir).unwrap(), &config).unwrap()
 }
 
 fn translate_all(tr: &Translator<Tokenizer>, sentences: &[String], beam: usize) -> Vec<String> {
-    let options = TranslationOptions::<String, String> { beam_size: beam, max_decoding_length: 512, ..Default::default() };
-    tr.translate_batch(sentences, &options, None).unwrap().into_iter().map(|(t, _)| t.trim().to_string()).collect()
+    let options = TranslationOptions::<String, String> {
+        beam_size: beam,
+        max_decoding_length: 512,
+        ..Default::default()
+    };
+    tr.translate_batch(sentences, &options, None)
+        .unwrap()
+        .into_iter()
+        .map(|(t, _)| t.trim().to_string())
+        .collect()
 }
 
 fn sentences_of(text: &str) -> Vec<String> {
-    text.split('\n').flat_map(|line| split_sentences(line.trim(), "de")).collect()
+    text.split('\n')
+        .flat_map(|line| split_sentences(line.trim(), "de"))
+        .collect()
 }
 
 fn overlap(a: &str, b: &str) -> f64 {
-    let words = |s: &str| s.to_lowercase().split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).map(str::to_string).collect::<Vec<_>>();
+    let words = |s: &str| {
+        s.to_lowercase()
+            .split(|c: char| !c.is_alphanumeric())
+            .filter(|w| !w.is_empty())
+            .map(str::to_string)
+            .collect::<Vec<_>>()
+    };
     let (wa, mut wb) = (words(a), words(b));
     let total_b = wb.len();
     let mut hit = 0;
@@ -90,12 +122,21 @@ fn pipeline_report() {
     let (store, catalog, _) = store_with_german();
     let engine = Ct2Engine::new(store, catalog, &Ct2Options::default());
     let cancel = AtomicBool::new(false);
-    println!("threads per model: {}  (logical cores: {})", engine.threads(), std::thread::available_parallelism().unwrap());
+    println!(
+        "threads per model: {}  (logical cores: {})",
+        engine.threads(),
+        std::thread::available_parallelism().unwrap()
+    );
 
     // Load the model once so every number below is warm; the cold load is reported separately.
     let t = Instant::now();
-    engine.translate_detailed("Hallo.", "de", "en", &cancel).unwrap();
-    println!("model load + first tiny request (cold): {} ms", ms(t.elapsed()));
+    engine
+        .translate_detailed("Hallo.", "de", "en", &cancel)
+        .unwrap();
+    println!(
+        "model load + first tiny request (cold): {} ms",
+        ms(t.elapsed())
+    );
 
     for (name, text) in passages() {
         let sentences = sentences_of(text);
@@ -103,7 +144,12 @@ fn pipeline_report() {
         for _ in 0..2000 {
             std::hint::black_box(sentences_of(text));
         }
-        println!("\n===== {name}: {} chars, {} sentences (splitting: {} us) =====", text.chars().count(), sentences.len(), (t.elapsed() / 2000).as_micros());
+        println!(
+            "\n===== {name}: {} chars, {} sentences (splitting: {} us) =====",
+            text.chars().count(),
+            sentences.len(),
+            (t.elapsed() / 2000).as_micros()
+        );
 
         // Before: one quality pass, batches of 16, nothing shown until the end.
         engine.clear_cache();
@@ -111,13 +157,21 @@ fn pipeline_report() {
         for _ in 0..3 {
             engine.clear_cache();
             let t = Instant::now();
-            engine.translate_detailed(text, "de", "en", &cancel).unwrap();
+            engine
+                .translate_detailed(text, "de", "en", &cancel)
+                .unwrap();
             runs.push(t.elapsed());
         }
-        println!("single pass beam 2, nothing until done : {:>6} ms", ms(median(runs)));
+        println!(
+            "single pass beam 2, nothing until done : {:>6} ms",
+            ms(median(runs))
+        );
 
         // Streamed in batches of four: the default (one pass) and the optional draft-first mode.
-        for (label, options) in [("single pass (default)", TranslateOptions::default()), ("draft first (setting)", TranslateOptions::with_draft())] {
+        for (label, options) in [
+            ("single pass (default)", TranslateOptions::default()),
+            ("draft first (setting)", TranslateOptions::with_draft()),
+        ] {
             let mut firsts = Vec::new();
             let mut drafts = Vec::new();
             let mut finals = Vec::new();
@@ -143,12 +197,25 @@ fn pipeline_report() {
         let options = TranslateOptions::default();
         // The same text again (everything cached), and one edited sentence.
         let t = Instant::now();
-        let first_run = engine.translate_streaming(text, "de", "en", &cancel, &options, &mut |_| {}).unwrap();
-        println!("identical text again (cache)            : {:>6} ms", ms(t.elapsed()));
-        let edited = text.replacen("Menschen", "Leute", 1).replacen("Besucher", "Gäste", 1);
+        let first_run = engine
+            .translate_streaming(text, "de", "en", &cancel, &options, &mut |_| {})
+            .unwrap();
+        println!(
+            "identical text again (cache)            : {:>6} ms",
+            ms(t.elapsed())
+        );
+        let edited = text
+            .replacen("Menschen", "Leute", 1)
+            .replacen("Besucher", "Gäste", 1);
         let t = Instant::now();
-        let again = engine.translate_streaming(&edited, "de", "en", &cancel, &options, &mut |_| {}).unwrap();
-        println!("one word edited (only that sentence)    : {:>6} ms   (edit changed the result: {})", ms(t.elapsed()), again.text != first_run.text);
+        let again = engine
+            .translate_streaming(&edited, "de", "en", &cancel, &options, &mut |_| {})
+            .unwrap();
+        println!(
+            "one word edited (only that sentence)    : {:>6} ms   (edit changed the result: {})",
+            ms(t.elapsed()),
+            again.text != first_run.text
+        );
 
         println!("Owl-L English (final, beam 2):\n{}", first_run.text);
     }
@@ -190,7 +257,10 @@ fn threads_report() {
     let (_, _, dir) = store_with_german();
     for (name, text) in passages() {
         let sentences = sentences_of(text);
-        println!("\n== {name}: {} sentences, beam 2, whole text in one call ==", sentences.len());
+        println!(
+            "\n== {name}: {} sentences, beam 2, whole text in one call ==",
+            sentences.len()
+        );
         for threads in [1, 2, 3, 4, 6] {
             let tr = load(&dir, threads);
             translate_all(&tr, &sentences, 2); // warm-up
@@ -212,15 +282,66 @@ fn streaming_variants() {
     let (store, catalog, _) = store_with_german();
     let engine = Ct2Engine::new(store, catalog, &Ct2Options::default());
     let cancel = AtomicBool::new(false);
-    engine.translate_detailed("Hallo.", "de", "en", &cancel).unwrap(); // load the model
+    engine
+        .translate_detailed("Hallo.", "de", "en", &cancel)
+        .unwrap(); // load the model
     let variants: [(&str, TranslateOptions); 7] = [
-        ("single pass, batch 2 ", TranslateOptions { batch_size: 2, fast_beam: None, beam: 2 }),
-        ("single pass, batch 4 ", TranslateOptions { batch_size: 4, fast_beam: None, beam: 2 }),
-        ("single pass, batch 8 ", TranslateOptions { batch_size: 8, fast_beam: None, beam: 2 }),
-        ("single pass, batch 16", TranslateOptions { batch_size: 16, fast_beam: None, beam: 2 }),
-        ("beam 1 only, batch 4 ", TranslateOptions { batch_size: 4, fast_beam: None, beam: 1 }),
-        ("two-pass, batch 4    ", TranslateOptions { batch_size: 4, fast_beam: Some(1), beam: 2 }),
-        ("two-pass, batch 8    ", TranslateOptions { batch_size: 8, fast_beam: Some(1), beam: 2 }),
+        (
+            "single pass, batch 2 ",
+            TranslateOptions {
+                batch_size: 2,
+                fast_beam: None,
+                beam: 2,
+            },
+        ),
+        (
+            "single pass, batch 4 ",
+            TranslateOptions {
+                batch_size: 4,
+                fast_beam: None,
+                beam: 2,
+            },
+        ),
+        (
+            "single pass, batch 8 ",
+            TranslateOptions {
+                batch_size: 8,
+                fast_beam: None,
+                beam: 2,
+            },
+        ),
+        (
+            "single pass, batch 16",
+            TranslateOptions {
+                batch_size: 16,
+                fast_beam: None,
+                beam: 2,
+            },
+        ),
+        (
+            "beam 1 only, batch 4 ",
+            TranslateOptions {
+                batch_size: 4,
+                fast_beam: None,
+                beam: 1,
+            },
+        ),
+        (
+            "two-pass, batch 4    ",
+            TranslateOptions {
+                batch_size: 4,
+                fast_beam: Some(1),
+                beam: 2,
+            },
+        ),
+        (
+            "two-pass, batch 8    ",
+            TranslateOptions {
+                batch_size: 8,
+                fast_beam: Some(1),
+                beam: 2,
+            },
+        ),
     ];
     for (name, text) in passages() {
         println!("\n== {name} ==   first text / complete draft / final");
@@ -244,7 +365,12 @@ fn streaming_variants() {
                 drafts.push(draft.unwrap());
                 finals.push(t.elapsed());
             }
-            println!("{label}: {:>6} ms / {:>6} ms / {:>6} ms", ms(median(firsts)), ms(median(drafts)), ms(median(finals)));
+            println!(
+                "{label}: {:>6} ms / {:>6} ms / {:>6} ms",
+                ms(median(firsts)),
+                ms(median(drafts)),
+                ms(median(finals))
+            );
         }
     }
 }

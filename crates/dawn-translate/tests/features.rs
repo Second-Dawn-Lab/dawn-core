@@ -17,17 +17,31 @@ fn engine() -> &'static Ct2Engine {
     ENGINE.get_or_init(|| {
         let store = ModelStore::open_default();
         let catalog = Arc::new(Catalog::bundled());
-        assert!(store.is_language_installed(&catalog, "de"), "install German first (Owl-L, Language packs)");
+        assert!(
+            store.is_language_installed(&catalog, "de"),
+            "install German first (Owl-L, Language packs)"
+        );
         Ct2Engine::new(store, catalog, &Ct2Options::default())
     })
 }
 
 fn translate(text: &str, from: &str, to: &str) -> dawn_translate::Translation {
-    engine().translate_detailed(text, from, to, &AtomicBool::new(false)).unwrap()
+    engine()
+        .translate_detailed(text, from, to, &AtomicBool::new(false))
+        .unwrap()
 }
 
 fn entry(source: &str, target: &str, from: &str, to: &str) -> GlossaryEntry {
-    GlossaryEntry { id: 1, from: from.into(), to: to.into(), source: source.into(), target: target.into(), match_case: false, whole_word: true, enabled: true }
+    GlossaryEntry {
+        id: 1,
+        from: from.into(),
+        to: to.into(),
+        source: source.into(),
+        target: target.into(),
+        match_case: false,
+        whole_word: true,
+        enabled: true,
+    }
 }
 
 /// The byte-exact start of word number `n` (counted from 0) of `text`, as UTF-16 units.
@@ -43,10 +57,32 @@ fn show(e: &Ct2Engine, source: &str, word: usize) -> Vec<dawn_translate::Alterna
     let seg = &out.segments[0];
     let (start, current) = word_offset(&seg.target, word);
     let started = Instant::now();
-    let alts = e.alternatives("en", "de", &seg.source, &seg.input, &seg.target, start, &current, 10).unwrap();
-    println!("\n{source:?} -> {:?}, word {word} ({current:?}): {} alternatives in {} ms", seg.target, alts.len(), started.elapsed().as_millis());
+    let alts = e
+        .alternatives(
+            "en",
+            "de",
+            &seg.source,
+            &seg.input,
+            &seg.target,
+            start,
+            &current,
+            10,
+        )
+        .unwrap();
+    println!(
+        "\n{source:?} -> {:?}, word {word} ({current:?}): {} alternatives in {} ms",
+        seg.target,
+        alts.len(),
+        started.elapsed().as_millis()
+    );
     for a in &alts {
-        println!("   {}{:<14} {:>6.2}  {}", if a.current { "*" } else { " " }, a.word, a.score, a.preview);
+        println!(
+            "   {}{:<14} {:>6.2}  {}",
+            if a.current { "*" } else { " " },
+            a.word,
+            a.score,
+            a.preview
+        );
     }
     alts
 }
@@ -60,7 +96,10 @@ fn alternatives_at_a_position_and_their_latency() {
     // A warm call.
     let started = Instant::now();
     show(e, "The cat sleeps on the sofa because it is tired.", 0);
-    println!("warm call incl. translation: {} ms", started.elapsed().as_millis());
+    println!(
+        "warm call incl. translation: {} ms",
+        started.elapsed().as_millis()
+    );
 }
 
 /// Regression: "I'm astonished" -> "Ich bin erstaunt." Clicking "erstaunt" must list whole words for that
@@ -74,11 +113,26 @@ fn regression_astonished() {
     assert_eq!(words[0], "erstaunt");
     assert!(alts[0].current);
     for junk in ["ich"] {
-        assert!(!words.contains(&junk), "{junk} is not an alternative here: {words:?}");
+        assert!(
+            !words.contains(&junk),
+            "{junk} is not an alternative here: {words:?}"
+        );
     }
-    assert!(words.iter().any(|w| ["überrascht", "verblüfft"].contains(w)), "{words:?}");
-    assert!(alts.iter().all(|a| a.text.starts_with("Ich bin ")), "every alternative keeps the prefix");
-    assert!(alts.iter().all(|a| !a.word.is_empty() && !a.word.ends_with(['.', ',', '!', '?'])), "whole words without punctuation: {words:?}");
+    assert!(
+        words
+            .iter()
+            .any(|w| ["überrascht", "verblüfft"].contains(w)),
+        "{words:?}"
+    );
+    assert!(
+        alts.iter().all(|a| a.text.starts_with("Ich bin ")),
+        "every alternative keeps the prefix"
+    );
+    assert!(
+        alts.iter()
+            .all(|a| !a.word.is_empty() && !a.word.ends_with(['.', ',', '!', '?'])),
+        "whole words without punctuation: {words:?}"
+    );
     let mut keys: Vec<String> = words.iter().map(|w| w.to_lowercase()).collect();
     keys.sort();
     keys.dedup();
@@ -94,15 +148,35 @@ fn regression_multi_piece_word_and_punctuation() {
     // "Unbelievably" is split into several SentencePiece pieces in German ("Unglaublicherweise").
     let alts = show(e, "Unbelievably, the weather is nice today.", 0);
     assert!(alts[0].current);
-    assert!(alts.iter().all(|a| !a.word.contains(' ')), "single words only");
+    assert!(
+        alts.iter().all(|a| !a.word.contains(' ')),
+        "single words only"
+    );
     // The word after a comma: the prefix must contain the comma.
     let out = translate("Yes, the weather is nice today.", "en", "de");
     let seg = &out.segments[0];
     let (start, current) = word_offset(&seg.target, 1);
-    let alts = e.alternatives("en", "de", &seg.source, &seg.input, &seg.target, start, &current, 10).unwrap();
-    println!("\nafter the comma ({current:?}): {:?}", alts.iter().map(|a| a.word.as_str()).collect::<Vec<_>>());
+    let alts = e
+        .alternatives(
+            "en",
+            "de",
+            &seg.source,
+            &seg.input,
+            &seg.target,
+            start,
+            &current,
+            10,
+        )
+        .unwrap();
+    println!(
+        "\nafter the comma ({current:?}): {:?}",
+        alts.iter().map(|a| a.word.as_str()).collect::<Vec<_>>()
+    );
     let prefix = &seg.target[..seg.target.find(&current).unwrap()];
-    assert!(alts.iter().all(|a| a.text.starts_with(prefix.trim_end())), "prefix {prefix:?} kept: {alts:?}");
+    assert!(
+        alts.iter().all(|a| a.text.starts_with(prefix.trim_end())),
+        "prefix {prefix:?} kept: {alts:?}"
+    );
 }
 
 #[test]
@@ -112,8 +186,23 @@ fn a_picked_alternative_sticks_through_retranslation_until_the_source_changes() 
     let sentence = "The cat sleeps on the sofa.";
     let first = translate(sentence, "en", "de");
     let seg = &first.segments[0];
-    let alts = e.alternatives("en", "de", &seg.source, &seg.input, &seg.target, 0, "Die", 10).unwrap();
-    let pick = alts.iter().find(|a| a.text != seg.target).expect("a different alternative").clone();
+    let alts = e
+        .alternatives(
+            "en",
+            "de",
+            &seg.source,
+            &seg.input,
+            &seg.target,
+            0,
+            "Die",
+            10,
+        )
+        .unwrap();
+    let pick = alts
+        .iter()
+        .find(|a| a.text != seg.target)
+        .expect("a different alternative")
+        .clone();
     e.pin("en", "de", &seg.source, &seg.input, &pick.text);
 
     let again = translate(sentence, "en", "de");
@@ -136,7 +225,9 @@ fn which_placeholder_survives_translation() {
         ("Zq1x", |i| format!("Zq{i}x")),
         ("[[1]]", |i| format!("[[{i}]]")),
         ("XYZ1", |i| format!("XYZ{i}")),
-        ("Zorbax", |i| ["Zorbax", "Quillen", "Brindor"][i - 1].to_string()),
+        ("Zorbax", |i| {
+            ["Zorbax", "Quillen", "Brindor"][i - 1].to_string()
+        }),
         ("<1>", |i| format!("<{i}>")),
         ("§1§", |i| format!("\u{a7}{i}\u{a7}")),
     ];
@@ -181,7 +272,10 @@ fn which_placeholder_survives_translation() {
 fn glossary_terms_appear_in_the_output_and_the_report_counts_them() {
     let e = engine();
     let mut g = Glossary::default();
-    g.entries = vec![entry("owl", "Eule", "en", "de"), entry("sofa", "Couch", "en", "de")];
+    g.entries = vec![
+        entry("owl", "Eule", "en", "de"),
+        entry("sofa", "Couch", "en", "de"),
+    ];
     e.set_glossary(g);
     let cases = [
         "The owl sleeps on the sofa.",
@@ -196,14 +290,22 @@ fn glossary_terms_appear_in_the_output_and_the_report_counts_them() {
     for text in cases {
         let out = translate(text, "en", "de");
         let has_owl = !text.to_lowercase().contains("owl") || out.text.contains("Eule");
-        println!("{text:<44} -> {:<52} hits {} {}", out.text, out.glossary_hits, if has_owl { "" } else { "(MISSING)" });
+        println!(
+            "{text:<44} -> {:<52} hits {} {}",
+            out.text,
+            out.glossary_hits,
+            if has_owl { "" } else { "(MISSING)" }
+        );
         if has_owl {
             ok += 1;
         }
     }
     println!("owl term present in {ok}/{}", cases.len());
     e.set_glossary(Glossary::default());
-    assert!(ok >= cases.len() - 2, "the placeholder technique should work for most sentences");
+    assert!(
+        ok >= cases.len() - 2,
+        "the placeholder technique should work for most sentences"
+    );
 }
 
 /// Placeholder (Zq1x, restored afterwards) against the target term written inline in the English
@@ -211,12 +313,25 @@ fn glossary_terms_appear_in_the_output_and_the_report_counts_them() {
 #[test]
 #[ignore = "needs the German pack; prints an evaluation"]
 fn placeholder_against_inline_target_term() {
-    let terms = [("owl", "Eule"), ("dog", "Hund"), ("child", "Kind"), ("sofa", "Couch")];
-    let templates = ["The {} sleeps in the garden.", "I gave the {} a name.", "Look at the {}!", "The {} is bigger than the house.", "We talk about the {} every day."];
+    let terms = [
+        ("owl", "Eule"),
+        ("dog", "Hund"),
+        ("child", "Kind"),
+        ("sofa", "Couch"),
+    ];
+    let templates = [
+        "The {} sleeps in the garden.",
+        "I gave the {} a name.",
+        "Look at the {}!",
+        "The {} is bigger than the house.",
+        "We talk about the {} every day.",
+    ];
     for (source, target) in terms {
         println!("\n{source} -> {target}");
         for t in templates {
-            let placeholder = translate(&t.replace("{}", "Zq1x"), "en", "de").text.replace("Zq1x", target);
+            let placeholder = translate(&t.replace("{}", "Zq1x"), "en", "de")
+                .text
+                .replace("Zq1x", target);
             let inline = translate(&t.replace("{}", target), "en", "de").text;
             let plain = translate(&t.replace("{}", source), "en", "de").text;
             println!("  placeholder: {placeholder:<44} inline: {inline:<44} plain: {plain}");
@@ -229,11 +344,41 @@ fn placeholder_against_inline_target_term() {
 #[ignore = "needs the German pack; prints an evaluation"]
 fn which_formatting_markers_survive() {
     let shapes: [(&str, fn(usize, bool) -> String); 6] = [
-        ("[[1]]..[[/1]]", |i, close| if close { format!("[[/{i}]]") } else { format!("[[{i}]]") }),
-        ("<1>..</1>", |i, close| if close { format!("</{i}>") } else { format!("<{i}>") }),
-        ("{1}..{/1}", |i, close| if close { format!("{{/{i}}}") } else { format!("{{{i}}}") }),
-        ("<b1>..</b1>", |i, close| if close { format!("</b{i}>") } else { format!("<b{i}>") }),
-        ("[1]..[/1]", |i, close| if close { format!("[/{i}]") } else { format!("[{i}]") }),
+        ("[[1]]..[[/1]]", |i, close| {
+            if close {
+                format!("[[/{i}]]")
+            } else {
+                format!("[[{i}]]")
+            }
+        }),
+        ("<1>..</1>", |i, close| {
+            if close {
+                format!("</{i}>")
+            } else {
+                format!("<{i}>")
+            }
+        }),
+        ("{1}..{/1}", |i, close| {
+            if close {
+                format!("{{/{i}}}")
+            } else {
+                format!("{{{i}}}")
+            }
+        }),
+        ("<b1>..</b1>", |i, close| {
+            if close {
+                format!("</b{i}>")
+            } else {
+                format!("<b{i}>")
+            }
+        }),
+        ("[1]..[/1]", |i, close| {
+            if close {
+                format!("[/{i}]")
+            } else {
+                format!("[{i}]")
+            }
+        }),
         ("*1*..*1*", |_, _| "*".to_string()),
     ];
     let cases = [
@@ -267,7 +412,9 @@ fn which_formatting_markers_survive() {
                 if open == close {
                     out.matches(open.as_str()).count() == 2
                 } else {
-                    out.matches(open.as_str()).count() == 1 && out.matches(close.as_str()).count() == 1 && out.find(open.as_str()) < out.find(close.as_str())
+                    out.matches(open.as_str()).count() == 1
+                        && out.matches(close.as_str()).count() == 1
+                        && out.find(open.as_str()) < out.find(close.as_str())
                 }
             });
             total += 1;
@@ -289,8 +436,22 @@ fn a_glossary_term_wins_over_an_earlier_pick_and_a_made_up_word_survives() {
     e.set_glossary(Glossary::default());
     let first = translate("I'm astonished.", "en", "de");
     let seg = &first.segments[0];
-    let alts = e.alternatives("en", "de", &seg.source, &seg.input, &seg.target, dawn_translate::word_bounds_all(&seg.target)[2].0, "erstaunt", 10).unwrap();
-    let pick = alts.iter().find(|a| !a.current && a.word == "überrascht").expect("überrascht is offered");
+    let alts = e
+        .alternatives(
+            "en",
+            "de",
+            &seg.source,
+            &seg.input,
+            &seg.target,
+            dawn_translate::word_bounds_all(&seg.target)[2].0,
+            "erstaunt",
+            10,
+        )
+        .unwrap();
+    let pick = alts
+        .iter()
+        .find(|a| !a.current && a.word == "überrascht")
+        .expect("überrascht is offered");
     e.pin("en", "de", &seg.source, &seg.input, &pick.text);
     assert_eq!(translate("I'm astonished.", "en", "de").text, pick.text);
 
@@ -298,7 +459,10 @@ fn a_glossary_term_wins_over_an_earlier_pick_and_a_made_up_word_survives() {
     g.entries = vec![entry("astonished", "xsdcv", "en", "de")];
     e.set_glossary(g);
     let out = translate("I'm astonished.", "en", "de");
-    println!("with the glossary: {:?} (hits {}, terms {:?})", out.text, out.glossary_hits, out.glossary_terms);
+    println!(
+        "with the glossary: {:?} (hits {}, terms {:?})",
+        out.text, out.glossary_hits, out.glossary_terms
+    );
     assert!(out.text.contains("xsdcv"), "{}", out.text);
     assert_eq!(out.glossary_hits, 1);
     assert!(!out.segments[0].pinned);
@@ -311,7 +475,9 @@ fn sentence_alternatives_are_different_whole_sentences() {
     let e = engine();
     let out = translate("I'm astonished.", "en", "de");
     let seg = &out.segments[0];
-    let alts = e.sentence_alternatives("en", "de", &seg.source, &seg.input, &seg.target, 3).unwrap();
+    let alts = e
+        .sentence_alternatives("en", "de", &seg.source, &seg.input, &seg.target, 3)
+        .unwrap();
     println!("{:?} -> {alts:?}", seg.target);
     assert!(!alts.is_empty() && alts.len() <= 3);
     assert!(alts.iter().all(|a| a != &seg.target));

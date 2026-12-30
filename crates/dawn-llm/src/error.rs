@@ -8,7 +8,10 @@ pub enum LlmError {
     /// Quality mode is off, or no model / runtime is installed.
     Unavailable(String),
     /// Not enough free memory to load the model (bytes).
-    LowMemory { need: u64, free: u64 },
+    LowMemory {
+        need: u64,
+        free: u64,
+    },
     Cancelled,
     /// The local server could not be reached or answered badly.
     Server(String),
@@ -41,7 +44,10 @@ impl fmt::Display for LlmError {
             Self::Cancelled => write!(f, "cancelled"),
             Self::Server(why) => write!(f, "The local model did not answer: {why}"),
             Self::Rejected(r) => write!(f, "The model's answer was not used ({r:?})"),
-            Self::NotLocal(addr) => write!(f, "{addr} is not a local address; Quality mode only talks to this computer"),
+            Self::NotLocal(addr) => write!(
+                f,
+                "{addr} is not a local address; Quality mode only talks to this computer"
+            ),
         }
     }
 }

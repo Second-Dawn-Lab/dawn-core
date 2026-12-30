@@ -64,7 +64,10 @@ fn is_mark(c: char) -> bool {
 
 /// How keys are compared: lowercase, without stress and vowel marks.
 pub fn normalize(word: &str) -> String {
-    word.chars().filter(|c| !is_mark(*c)).collect::<String>().to_lowercase()
+    word.chars()
+        .filter(|c| !is_mark(*c))
+        .collect::<String>()
+        .to_lowercase()
 }
 
 /// Builds a dictionary file in memory.
@@ -77,13 +80,19 @@ pub struct Writer {
 
 impl Writer {
     pub fn new(source: &str, target: &str) -> Self {
-        Self { source: source.into(), target: target.into(), entries: Vec::new(), keys: BTreeMap::new() }
+        Self {
+            source: source.into(),
+            target: target.into(),
+            entries: Vec::new(),
+            keys: BTreeMap::new(),
+        }
     }
 
     /// Add an entry; its headword becomes a key. Returns its id.
     pub fn add_entry(&mut self, entry: &Entry) -> u32 {
         let id = self.entries.len() as u32;
-        self.entries.push(serde_json::to_vec(entry).unwrap_or_default());
+        self.entries
+            .push(serde_json::to_vec(entry).unwrap_or_default());
         self.add_key(&entry.head, id, false);
         id
     }
@@ -163,7 +172,17 @@ impl Writer {
         out.extend(VERSION.to_le_bytes());
         out.extend(lang4(&self.source));
         out.extend(lang4(&self.target));
-        for v in [n_entries, n_keys, entry_off_at, entry_data_at, key_off_at, key_data_at, post_off_at, post_data_at, total] {
+        for v in [
+            n_entries,
+            n_keys,
+            entry_off_at,
+            entry_data_at,
+            key_off_at,
+            key_data_at,
+            post_off_at,
+            post_data_at,
+            total,
+        ] {
             out.extend((v as u32).to_le_bytes());
         }
         out.extend(entry_offsets);
@@ -193,7 +212,8 @@ pub struct Dict {
 }
 
 fn u32_at(data: &[u8], at: usize) -> Option<usize> {
-    data.get(at..at + 4).map(|b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]) as usize)
+    data.get(at..at + 4)
+        .map(|b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]) as usize)
 }
 
 fn lang_from(bytes: &[u8]) -> String {
@@ -214,14 +234,52 @@ impl Dict {
         }
         let field = |i: usize| u32_at(&data, 20 + i * 4).ok_or(DictError::Format("short header"));
         let (n_entries, n_keys) = (field(0)?, field(1)?);
-        let (entry_off_at, entry_data_at, key_off_at, key_data_at, post_off_at, post_data_at, total) = (field(2)?, field(3)?, field(4)?, field(5)?, field(6)?, field(7)?, field(8)?);
-        if total != data.len() || !(entry_off_at <= entry_data_at && entry_data_at <= key_off_at && key_off_at <= key_data_at && key_data_at <= post_off_at && post_off_at <= post_data_at && post_data_at <= total) {
+        let (
+            entry_off_at,
+            entry_data_at,
+            key_off_at,
+            key_data_at,
+            post_off_at,
+            post_data_at,
+            total,
+        ) = (
+            field(2)?,
+            field(3)?,
+            field(4)?,
+            field(5)?,
+            field(6)?,
+            field(7)?,
+            field(8)?,
+        );
+        if total != data.len()
+            || !(entry_off_at <= entry_data_at
+                && entry_data_at <= key_off_at
+                && key_off_at <= key_data_at
+                && key_data_at <= post_off_at
+                && post_off_at <= post_data_at
+                && post_data_at <= total)
+        {
             return Err(DictError::Format("sizes do not fit"));
         }
-        if entry_data_at - entry_off_at != (n_entries + 1) * 4 || key_data_at - key_off_at != (n_keys + 1) * 4 || post_data_at - post_off_at != (n_keys + 1) * 4 {
+        if entry_data_at - entry_off_at != (n_entries + 1) * 4
+            || key_data_at - key_off_at != (n_keys + 1) * 4
+            || post_data_at - post_off_at != (n_keys + 1) * 4
+        {
             return Err(DictError::Format("tables do not fit"));
         }
-        Ok(Self { source: lang_from(&data[12..16]), target: lang_from(&data[16..20]), n_entries, n_keys, entry_off_at, entry_data_at, key_off_at, key_data_at, post_off_at, post_data_at, data })
+        Ok(Self {
+            source: lang_from(&data[12..16]),
+            target: lang_from(&data[16..20]),
+            n_entries,
+            n_keys,
+            entry_off_at,
+            entry_data_at,
+            key_off_at,
+            key_data_at,
+            post_off_at,
+            post_data_at,
+            data,
+        })
     }
 
     /// The language of the headwords.
@@ -245,7 +303,9 @@ impl Dict {
     fn key(&self, i: usize) -> &[u8] {
         let a = u32_at(&self.data, self.key_off_at + i * 4).unwrap_or(0);
         let b = u32_at(&self.data, self.key_off_at + (i + 1) * 4).unwrap_or(a);
-        self.data.get(self.key_data_at + a..self.key_data_at + b).unwrap_or(&[])
+        self.data
+            .get(self.key_data_at + a..self.key_data_at + b)
+            .unwrap_or(&[])
     }
 
     /// The key at position `i` of the sorted table.
@@ -295,9 +355,14 @@ impl Dict {
         if id >= self.n_entries {
             return Err(DictError::Format("no such entry"));
         }
-        let a = u32_at(&self.data, self.entry_off_at + id * 4).ok_or(DictError::Format("short table"))?;
-        let b = u32_at(&self.data, self.entry_off_at + (id + 1) * 4).ok_or(DictError::Format("short table"))?;
-        let bytes = self.data.get(self.entry_data_at + a..self.entry_data_at + b).ok_or(DictError::Format("entry out of range"))?;
+        let a = u32_at(&self.data, self.entry_off_at + id * 4)
+            .ok_or(DictError::Format("short table"))?;
+        let b = u32_at(&self.data, self.entry_off_at + (id + 1) * 4)
+            .ok_or(DictError::Format("short table"))?;
+        let bytes = self
+            .data
+            .get(self.entry_data_at + a..self.entry_data_at + b)
+            .ok_or(DictError::Format("entry out of range"))?;
         Ok(serde_json::from_slice(bytes)?)
     }
 }
@@ -308,7 +373,19 @@ mod tests {
     use crate::entry::{Sense, Word};
 
     fn entry(head: &str, translation: &str) -> Entry {
-        Entry { head: head.into(), pos: "noun".into(), senses: vec![Sense { gloss: translation.into(), words: vec![Word { word: translation.into(), note: String::new() }], tags: vec![] }], ..Default::default() }
+        Entry {
+            head: head.into(),
+            pos: "noun".into(),
+            senses: vec![Sense {
+                gloss: translation.into(),
+                words: vec![Word {
+                    word: translation.into(),
+                    note: String::new(),
+                }],
+                tags: vec![],
+            }],
+            ..Default::default()
+        }
     }
 
     fn sample() -> Dict {
@@ -325,7 +402,10 @@ mod tests {
     #[test]
     fn keys_find_their_entries_by_headword_or_form_ignoring_case() {
         let d = sample();
-        assert_eq!((d.source(), d.target(), d.entry_count(), d.key_count()), ("de", "en", 2, 5));
+        assert_eq!(
+            (d.source(), d.target(), d.entry_count(), d.key_count()),
+            ("de", "en", 2, 5)
+        );
         assert_eq!(d.postings("HAUS"), vec![(0, false)]);
         assert_eq!(d.postings("häuser"), vec![(0, true)]);
         assert_eq!(d.postings("Hunde"), vec![(1, true)]);
@@ -337,7 +417,10 @@ mod tests {
     #[test]
     fn stress_and_vowel_marks_do_not_matter_when_looking_up() {
         assert_eq!(normalize("Да\u{301}ча"), "дача");
-        assert_eq!(normalize("\u{0643}\u{0650}\u{062A}\u{064E}\u{0627}\u{0628}"), "\u{0643}\u{062A}\u{0627}\u{0628}");
+        assert_eq!(
+            normalize("\u{0643}\u{0650}\u{062A}\u{064E}\u{0627}\u{0628}"),
+            "\u{0643}\u{062A}\u{0627}\u{0628}"
+        );
         assert_eq!(normalize("Häuser"), "häuser");
         let mut w = Writer::new("ru", "en");
         let id = w.add_entry(&entry("да\u{301}ча", "dacha"));
@@ -357,11 +440,17 @@ mod tests {
 
     #[test]
     fn damaged_or_foreign_files_are_refused_not_trusted() {
-        assert!(Dict::from_bytes(b"not a dictionary at all, not a dictionary at all, nope....".to_vec()).is_err());
+        assert!(Dict::from_bytes(
+            b"not a dictionary at all, not a dictionary at all, nope....".to_vec()
+        )
+        .is_err());
         let mut bytes = Writer::new("de", "en").finish();
         assert!(Dict::from_bytes(bytes.clone()).is_ok());
         bytes.truncate(bytes.len() - 1);
-        assert!(Dict::from_bytes(bytes).is_err(), "length no longer matches the header");
+        assert!(
+            Dict::from_bytes(bytes).is_err(),
+            "length no longer matches the header"
+        );
         let mut changed = Writer::new("de", "en").finish();
         changed[8] = 9;
         assert!(Dict::from_bytes(changed).is_err());

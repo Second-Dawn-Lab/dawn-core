@@ -9,16 +9,68 @@
 /// Words (lowercase) by which a sentence speaks about the speaker. Only languages with a list are checked for person.
 fn first_person(lang: &str) -> &'static [&'static str] {
     match lang {
-        "en" => &["i", "me", "my", "mine", "myself", "we", "us", "our", "ours", "ourselves"],
-        "de" => &["ich", "mich", "mir", "mein", "meine", "meinen", "meinem", "meiner", "meines", "wir", "uns", "unser", "unsere", "unseren", "unserem", "unserer", "unseres"],
-        "fr" => &["je", "j", "me", "m", "moi", "mon", "ma", "mes", "nous", "notre", "nos"],
-        "es" => &["yo", "me", "mí", "mi", "mis", "mío", "mía", "conmigo", "nosotros", "nosotras", "nuestro", "nuestra", "nuestros", "nuestras", "nos"],
-        "it" => &["io", "mi", "me", "mio", "mia", "miei", "mie", "noi", "nostro", "nostra", "nostri", "nostre", "ci"],
-        "pt" => &["eu", "me", "mim", "meu", "minha", "meus", "minhas", "nós", "nosso", "nossa", "nossos", "nossas", "comigo"],
+        "en" => &[
+            "i",
+            "me",
+            "my",
+            "mine",
+            "myself",
+            "we",
+            "us",
+            "our",
+            "ours",
+            "ourselves",
+        ],
+        "de" => &[
+            "ich", "mich", "mir", "mein", "meine", "meinen", "meinem", "meiner", "meines", "wir",
+            "uns", "unser", "unsere", "unseren", "unserem", "unserer", "unseres",
+        ],
+        "fr" => &[
+            "je", "j", "me", "m", "moi", "mon", "ma", "mes", "nous", "notre", "nos",
+        ],
+        "es" => &[
+            "yo", "me", "mí", "mi", "mis", "mío", "mía", "conmigo", "nosotros", "nosotras",
+            "nuestro", "nuestra", "nuestros", "nuestras", "nos",
+        ],
+        "it" => &[
+            "io", "mi", "me", "mio", "mia", "miei", "mie", "noi", "nostro", "nostra", "nostri",
+            "nostre", "ci",
+        ],
+        "pt" => &[
+            "eu", "me", "mim", "meu", "minha", "meus", "minhas", "nós", "nosso", "nossa", "nossos",
+            "nossas", "comigo",
+        ],
         "nl" => &["ik", "mij", "me", "mijn", "wij", "we", "ons", "onze"],
-        "ru" => &["я", "мне", "меня", "мной", "мой", "моя", "моё", "мои", "моего", "моей", "мы", "нам", "нас", "наш", "наша", "наше", "наши"],
-        "pl" => &["ja", "mnie", "mi", "mój", "moja", "moje", "moi", "my", "nas", "nam", "nasz", "nasza", "nasze"],
-        "tr" => &["ben", "beni", "bana", "benim", "biz", "bizi", "bize", "bizim"],
+        "ru" => &[
+            "я",
+            "мне",
+            "меня",
+            "мной",
+            "мой",
+            "моя",
+            "моё",
+            "мои",
+            "моего",
+            "моей",
+            "мы",
+            "нам",
+            "нас",
+            "наш",
+            "наша",
+            "наше",
+            "наши",
+        ],
+        "uk" => &[
+            "я", "мене", "мені", "мною", "мій", "моя", "моє", "мої", "мого", "моєї", "мені", "ми", "нас", "нам", "наш",
+            "наша", "наше", "наші",
+        ],
+        "pl" => &[
+            "ja", "mnie", "mi", "mój", "moja", "moje", "moi", "my", "nas", "nam", "nasz", "nasza",
+            "nasze",
+        ],
+        "tr" => &[
+            "ben", "beni", "bana", "benim", "biz", "bizi", "bize", "bizim",
+        ],
         _ => &[],
     }
 }
@@ -27,15 +79,56 @@ fn first_person(lang: &str) -> &'static [&'static str] {
 fn address(lang: &str) -> &'static [&'static str] {
     match lang {
         "en" => &["you", "your", "yours", "yourself", "yourselves", "y"],
-        "de" => &["du", "dich", "dir", "dein", "deine", "deinen", "deinem", "deiner", "deines", "sie", "ihnen", "ihr", "ihre", "ihren", "ihrem", "ihrer", "ihres", "euch", "euer", "eure", "euren"],
-        "fr" => &["tu", "te", "t", "toi", "ton", "ta", "tes", "vous", "votre", "vos"],
-        "es" => &["tú", "tu", "tus", "te", "ti", "contigo", "usted", "ustedes", "su", "sus", "le", "lo", "la", "os", "vosotros", "vos", "vuestro", "vuestra"],
-        "it" => &["tu", "te", "ti", "tuo", "tua", "tuoi", "tue", "lei", "la", "le", "suo", "sua", "suoi", "sue", "voi", "vi", "vostro", "vostra"],
-        "pt" => &["você", "vocês", "tu", "te", "ti", "teu", "tua", "teus", "tuas", "seu", "sua", "seus", "suas", "o senhor", "senhor", "senhora"],
+        "de" => &[
+            "du", "dich", "dir", "dein", "deine", "deinen", "deinem", "deiner", "deines", "sie",
+            "ihnen", "ihr", "ihre", "ihren", "ihrem", "ihrer", "ihres", "euch", "euer", "eure",
+            "euren",
+        ],
+        "fr" => &[
+            "tu", "te", "t", "toi", "ton", "ta", "tes", "vous", "votre", "vos",
+        ],
+        "es" => &[
+            "tú", "tu", "tus", "te", "ti", "contigo", "usted", "ustedes", "su", "sus", "le", "lo",
+            "la", "os", "vosotros", "vos", "vuestro", "vuestra",
+        ],
+        "it" => &[
+            "tu", "te", "ti", "tuo", "tua", "tuoi", "tue", "lei", "la", "le", "suo", "sua", "suoi",
+            "sue", "voi", "vi", "vostro", "vostra",
+        ],
+        "pt" => &[
+            "você", "vocês", "tu", "te", "ti", "teu", "tua", "teus", "tuas", "seu", "sua", "seus",
+            "suas", "o senhor", "senhor", "senhora",
+        ],
         "nl" => &["je", "jij", "jou", "jouw", "u", "uw", "jullie"],
-        "ru" => &["ты", "тебя", "тебе", "тобой", "твой", "твоя", "твоё", "твои", "вы", "вас", "вам", "вами", "ваш", "ваша", "ваше", "ваши"],
-        "pl" => &["ty", "ciebie", "cię", "ci", "ci", "twój", "twoja", "twoje", "pan", "pani", "państwo", "pana", "pani", "panu", "wy", "was", "wam"],
-        "tr" => &["sen", "seni", "sana", "senin", "siz", "sizi", "size", "sizin"],
+        "ru" => &[
+            "ты",
+            "тебя",
+            "тебе",
+            "тобой",
+            "твой",
+            "твоя",
+            "твоё",
+            "твои",
+            "вы",
+            "вас",
+            "вам",
+            "вами",
+            "ваш",
+            "ваша",
+            "ваше",
+            "ваши",
+        ],
+        "uk" => &[
+            "ти", "тебе", "тобі", "тобою", "твій", "твоя", "твоє", "твої", "ви", "вас", "вам", "вами", "ваш", "ваша",
+            "ваше", "ваші",
+        ],
+        "pl" => &[
+            "ty", "ciebie", "cię", "ci", "ci", "twój", "twoja", "twoje", "pan", "pani", "państwo",
+            "pana", "pani", "panu", "wy", "was", "wam",
+        ],
+        "tr" => &[
+            "sen", "seni", "sana", "senin", "siz", "sizi", "size", "sizin",
+        ],
         _ => &[],
     }
 }
@@ -75,7 +168,10 @@ fn cased_words(text: &str) -> Vec<(String, bool)> {
                 out.push((std::mem::take(&mut cur), word_start));
                 at_start = false;
             }
-            if matches!(c, '.' | '!' | '?' | '\n' | '\u{3002}' | '\u{ff1f}' | '\u{ff01}') {
+            if matches!(
+                c,
+                '.' | '!' | '?' | '\n' | '\u{3002}' | '\u{ff1f}' | '\u{ff01}'
+            ) {
                 at_start = true;
             }
         }
@@ -97,9 +193,12 @@ pub fn addresses_someone(lang: &str, text: &str) -> bool {
         let lower = w.to_lowercase();
         match (lang, lower.as_str()) {
             ("de", "sie") => w == "Sie" && !starts,
-            ("de", "ihr" | "ihre" | "ihren" | "ihrem" | "ihrer" | "ihres") => w.starts_with('I') && !starts,
+            ("de", "ihr" | "ihre" | "ihren" | "ihrem" | "ihrer" | "ihres") => {
+                w.starts_with('I') && !starts
+            }
             ("de", "euch" | "euer") => true,
-            ("es", "le" | "lo" | "la" | "su" | "sus" | "os") | ("it", "la" | "le" | "suo" | "sua" | "suoi" | "sue" | "vi") => false,
+            ("es", "le" | "lo" | "la" | "su" | "sus" | "os")
+            | ("it", "la" | "le" | "suo" | "sua" | "suoi" | "sue" | "vi") => false,
             ("it", "lei") => w == "Lei" && !starts,
             ("pt", "seu" | "sua" | "seus" | "suas") => false,
             ("en", "y") => false,
@@ -122,7 +221,10 @@ fn is_question(text: &str) -> bool {
 
 fn first_person_count(lang: &str, text: &str) -> usize {
     let list = first_person(lang);
-    words(text).iter().filter(|w| list.contains(&w.as_str())).count()
+    words(text)
+        .iter()
+        .filter(|w| list.contains(&w.as_str()))
+        .count()
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -152,7 +254,10 @@ pub fn check_tone_change(lang: &str, draft: &str, out: &str) -> Result<(), ToneR
     if is_question(draft) != is_question(out) {
         return Err(ToneReject::SentenceTypeChanged);
     }
-    let (d, o) = (first_person_count(lang, draft), first_person_count(lang, out));
+    let (d, o) = (
+        first_person_count(lang, draft),
+        first_person_count(lang, out),
+    );
     if (d > 0) != (o > 0) || d.abs_diff(o) > 1 {
         return Err(ToneReject::PersonChanged);
     }
@@ -161,10 +266,21 @@ pub fn check_tone_change(lang: &str, draft: &str, out: &str) -> Result<(), ToneR
         return Ok(());
     }
     let skip = address(lang);
-    let content = |text: &str| -> Vec<String> { words(text).into_iter().filter(|w| w.chars().count() >= 3 && !skip.contains(&w.as_str())).collect() };
+    let content = |text: &str| -> Vec<String> {
+        words(text)
+            .into_iter()
+            .filter(|w| w.chars().count() >= 3 && !skip.contains(&w.as_str()))
+            .collect()
+    };
     let (dw, ow) = (content(draft), content(out));
-    let novel = ow.iter().filter(|w| !dw.iter().any(|x| x == *w || stem(x) == stem(w))).count();
-    let missing = dw.iter().filter(|w| !ow.iter().any(|x| x == *w || stem(x) == stem(w))).count();
+    let novel = ow
+        .iter()
+        .filter(|w| !dw.iter().any(|x| x == *w || stem(x) == stem(w)))
+        .count();
+    let missing = dw
+        .iter()
+        .filter(|w| !ow.iter().any(|x| x == *w || stem(x) == stem(w)))
+        .count();
     if novel > (ow.len() / 4).max(2) || missing > (dw.len() / 4).max(2) {
         return Err(ToneReject::ContentChanged);
     }
@@ -173,11 +289,15 @@ pub fn check_tone_change(lang: &str, draft: &str, out: &str) -> Result<(), ToneR
 
 /// Determiners that do not fix the number of the noun after them: "the owls" and "the owl" are both right, so a rewrite that
 /// only fixes grammar must not turn one into the other ("three apple" is different: the numeral forces the plural).
-const NUMBER_NEUTRAL: [&str; 9] = ["the", "my", "your", "his", "her", "its", "our", "their", "die"];
+const NUMBER_NEUTRAL: [&str; 9] = [
+    "the", "my", "your", "his", "her", "its", "our", "their", "die",
+];
 
 fn plural_pair(a: &str, b: &str) -> bool {
     let (short, long) = if a.len() <= b.len() { (a, b) } else { (b, a) };
-    long.len() > short.len() && long.starts_with(short) && matches!(&long[short.len()..], "s" | "es" | "n" | "en" | "e" | "er")
+    long.len() > short.len()
+        && long.starts_with(short)
+        && matches!(&long[short.len()..], "s" | "es" | "n" | "en" | "e" | "er")
 }
 
 /// Did the rewrite change the number of a noun after a number-neutral determiner ("The owls is sleeping" became "The owl is
@@ -188,12 +308,18 @@ pub fn noun_number_changed(original: &str, out: &str) -> bool {
         i > 0
             && NUMBER_NEUTRAL.contains(&o[i - 1].as_str())
             && !n.contains(w)
-            && n.iter().enumerate().any(|(j, v)| j > 0 && n[j - 1] == o[i - 1] && v != w && plural_pair(w, v))
+            && n.iter()
+                .enumerate()
+                .any(|(j, v)| j > 0 && n[j - 1] == o[i - 1] && v != w && plural_pair(w, v))
     })
 }
 
 fn stems_of(words: &[String]) -> Vec<String> {
-    words.iter().filter(|w| w.chars().count() >= 3).map(|w| stem(w)).collect()
+    words
+        .iter()
+        .filter(|w| w.chars().count() >= 3)
+        .map(|w| stem(w))
+        .collect()
 }
 
 /// A grammar fix is the smallest change that makes the text right: it keeps every noun's number, and adds or removes hardly
@@ -218,7 +344,12 @@ pub fn content_preserved(lang: &str, source: &str, reference: &str, candidate: &
         return true;
     }
     let skip = address(lang);
-    let content = |text: &str| -> Vec<String> { words(text).into_iter().filter(|w| w.chars().count() >= 3 && !skip.contains(&w.as_str())).collect() };
+    let content = |text: &str| -> Vec<String> {
+        words(text)
+            .into_iter()
+            .filter(|w| w.chars().count() >= 3 && !skip.contains(&w.as_str()))
+            .collect()
+    };
     let (rw, cw) = (content(reference), content(candidate));
     let matches = |w: &String, list: &[String]| list.iter().any(|x| x == w || stem(x) == stem(w));
     let missing = rw.iter().filter(|w| !matches(w, &cw)).count();
@@ -229,10 +360,13 @@ pub fn content_preserved(lang: &str, source: &str, reference: &str, candidate: &
     // Names: capitalized in the middle of the reference and present in the source (ignoring case).
     let source_words = words(source);
     let candidate_words = words(candidate);
-    cased_words(reference).into_iter().filter(|(w, starts)| !starts && w.chars().next().is_some_and(char::is_uppercase)).all(|(w, _)| {
-        let lower = w.to_lowercase();
-        !source_words.contains(&lower) || candidate_words.contains(&lower)
-    })
+    cased_words(reference)
+        .into_iter()
+        .filter(|(w, starts)| !starts && w.chars().next().is_some_and(char::is_uppercase))
+        .all(|(w, _)| {
+            let lower = w.to_lowercase();
+            !source_words.contains(&lower) || candidate_words.contains(&lower)
+        })
 }
 
 #[cfg(test)]
@@ -241,16 +375,41 @@ mod tests {
 
     #[test]
     fn a_text_without_a_you_gets_no_tone() {
-        assert!(!tone_applies("en", "de", "my name is ali and i work as software developer", "Mein Name ist Ali und ich arbeite als Softwareentwickler."));
-        assert!(!tone_applies("en", "de", "The owls sleep during the day.", "Die Eulen schlafen tagsüber."));
+        assert!(!tone_applies(
+            "en",
+            "de",
+            "my name is ali and i work as software developer",
+            "Mein Name ist Ali und ich arbeite als Softwareentwickler."
+        ));
+        assert!(!tone_applies(
+            "en",
+            "de",
+            "The owls sleep during the day.",
+            "Die Eulen schlafen tagsüber."
+        ));
     }
 
     #[test]
     fn a_text_that_speaks_to_someone_gets_the_tone() {
-        assert!(tone_applies("en", "de", "Could you tell me where you live?", "Könnten Sie mir sagen, wo Sie wohnen?"));
-        assert!(tone_applies("en", "fr", "Thank you for your help.", "Merci pour votre aide."));
+        assert!(tone_applies(
+            "en",
+            "de",
+            "Could you tell me where you live?",
+            "Könnten Sie mir sagen, wo Sie wohnen?"
+        ));
+        assert!(tone_applies(
+            "en",
+            "fr",
+            "Thank you for your help.",
+            "Merci pour votre aide."
+        ));
         // An imperative has no "you" in English, but the translation addresses someone.
-        assert!(tone_applies("en", "de", "Please send me the invoice.", "Bitte senden Sie mir die Rechnung."));
+        assert!(tone_applies(
+            "en",
+            "de",
+            "Please send me the invoice.",
+            "Bitte senden Sie mir die Rechnung."
+        ));
         // A German "sie" at the start of a sentence is "she" or "they".
         assert!(!addresses_someone("de", "Sie schläft tagsüber."));
         assert!(addresses_someone("de", "Wie geht es Ihnen?"));
@@ -261,63 +420,196 @@ mod tests {
     #[test]
     fn the_reported_bug_the_speaker_becoming_you_is_rejected() {
         let draft = "Mein Name ist Ali und ich arbeite als Softwareentwickler";
-        assert_eq!(check_tone_change("de", draft, "Ihr Name ist Ali, und Sie arbeiten als Softwareentwickler"), Err(ToneReject::PersonChanged));
-        assert_eq!(check_tone_change("de", draft, "Du heißt Ali und bist Softwareentwickler, oder?"), Err(ToneReject::SentenceTypeChanged));
-        assert_eq!(check_tone_change("de", draft, "Du heißt Ali und bist Softwareentwickler."), Err(ToneReject::PersonChanged));
+        assert_eq!(
+            check_tone_change(
+                "de",
+                draft,
+                "Ihr Name ist Ali, und Sie arbeiten als Softwareentwickler"
+            ),
+            Err(ToneReject::PersonChanged)
+        );
+        assert_eq!(
+            check_tone_change(
+                "de",
+                draft,
+                "Du heißt Ali und bist Softwareentwickler, oder?"
+            ),
+            Err(ToneReject::SentenceTypeChanged)
+        );
+        assert_eq!(
+            check_tone_change("de", draft, "Du heißt Ali und bist Softwareentwickler."),
+            Err(ToneReject::PersonChanged)
+        );
     }
 
     #[test]
     fn a_real_tone_change_passes() {
-        assert_eq!(check_tone_change("de", "Könnten Sie mir bitte sagen, wo Sie wohnen?", "Kannst du mir bitte sagen, wo du wohnst?"), Ok(()));
-        assert_eq!(check_tone_change("fr", "Pourriez-vous me dire où vous habitez ?", "Peux-tu me dire où tu habites ?"), Ok(()));
-        assert_eq!(check_tone_change("es", "¿Podría decirme dónde vive?", "¿Podrías decirme dónde vives?"), Ok(()));
-        assert_eq!(check_tone_change("ru", "Можете ли вы сказать мне, где вы живёте?", "Можешь сказать мне, где ты живёшь?"), Ok(()));
-        assert_eq!(check_tone_change("de", "Bitte senden Sie mir die Rechnung.", "Bitte sende mir die Rechnung."), Ok(()));
+        assert_eq!(
+            check_tone_change(
+                "de",
+                "Könnten Sie mir bitte sagen, wo Sie wohnen?",
+                "Kannst du mir bitte sagen, wo du wohnst?"
+            ),
+            Ok(())
+        );
+        assert_eq!(
+            check_tone_change(
+                "fr",
+                "Pourriez-vous me dire où vous habitez ?",
+                "Peux-tu me dire où tu habites ?"
+            ),
+            Ok(())
+        );
+        assert_eq!(
+            check_tone_change(
+                "es",
+                "¿Podría decirme dónde vive?",
+                "¿Podrías decirme dónde vives?"
+            ),
+            Ok(())
+        );
+        assert_eq!(
+            check_tone_change(
+                "ru",
+                "Можете ли вы сказать мне, где вы живёте?",
+                "Можешь сказать мне, где ты живёшь?"
+            ),
+            Ok(())
+        );
+        assert_eq!(
+            check_tone_change(
+                "de",
+                "Bitte senden Sie mir die Rechnung.",
+                "Bitte sende mir die Rechnung."
+            ),
+            Ok(())
+        );
+    }
+
+    #[test]
+    fn ukrainian_vy_and_ty_are_a_tone_change_and_nothing_else() {
+        assert_eq!(
+            check_tone_change(
+                "uk",
+                "Чи можете ви сказати мені, де ви живете?",
+                "Чи можеш ти сказати мені, де ти живеш?"
+            ),
+            Ok(())
+        );
+        assert_eq!(
+            check_tone_change(
+                "uk",
+                "Чи можете ви сказати мені, де ви живете?",
+                "Чи можеш ти сказати, де ти живеш?"
+            ),
+            Err(ToneReject::PersonChanged)
+        );
     }
 
     #[test]
     fn added_or_removed_content_is_rejected() {
         let draft = "Könnten Sie mir bitte sagen, wo Sie wohnen?";
-        assert_eq!(check_tone_change("de", draft, "Kannst du mir bitte erklären, warum deine Familie in diesem großen Haus wohnt?"), Err(ToneReject::ContentChanged));
+        assert_eq!(
+            check_tone_change(
+                "de",
+                draft,
+                "Kannst du mir bitte erklären, warum deine Familie in diesem großen Haus wohnt?"
+            ),
+            Err(ToneReject::ContentChanged)
+        );
         assert_eq!(check_tone_change("de", "Die Firma lädt Sie herzlich zu einer Feier am Samstag in der Stadt ein und freut sich auf Ihren Besuch.", "Die Firma lädt dich ein."), Err(ToneReject::ContentChanged));
     }
 
     #[test]
     fn a_question_mark_that_appears_or_goes_is_rejected_in_any_script() {
-        assert_eq!(check_tone_change("ja", "お元気ですか？", "お元気です。"), Err(ToneReject::SentenceTypeChanged));
-        assert_eq!(check_tone_change("ur", "کیا آپ ٹھیک ہیں؟", "آپ ٹھیک ہیں۔"), Err(ToneReject::SentenceTypeChanged));
+        assert_eq!(
+            check_tone_change("ja", "お元気ですか？", "お元気です。"),
+            Err(ToneReject::SentenceTypeChanged)
+        );
+        assert_eq!(
+            check_tone_change("ur", "کیا آپ ٹھیک ہیں؟", "آپ ٹھیک ہیں۔"),
+            Err(ToneReject::SentenceTypeChanged)
+        );
         assert_eq!(check_tone_change("ja", "お元気ですか？", "元気？"), Ok(()));
     }
 
     #[test]
     fn a_grammar_fix_may_not_turn_a_plural_noun_into_a_singular() {
         // The reported case: the verb was wrong, not the noun.
-        assert!(noun_number_changed("The owls is sleeping in the barn.", "The owl is sleeping in the barn."));
-        assert!(!noun_number_changed("The owls is sleeping in the barn.", "The owls are sleeping in the barn."));
+        assert!(noun_number_changed(
+            "The owls is sleeping in the barn.",
+            "The owl is sleeping in the barn."
+        ));
+        assert!(!noun_number_changed(
+            "The owls is sleeping in the barn.",
+            "The owls are sleeping in the barn."
+        ));
         // A numeral forces the number: fixing "three apple" is a real fix.
-        assert!(!noun_number_changed("buyed three apple", "bought three apples"));
-        assert!(!is_minimal_fix("The owls is sleeping in the barn.", "The owl is sleeping in the barn."));
-        assert!(is_minimal_fix("The owls is sleeping in the barn.", "The owls are sleeping in the barn."));
+        assert!(!noun_number_changed(
+            "buyed three apple",
+            "bought three apples"
+        ));
+        assert!(!is_minimal_fix(
+            "The owls is sleeping in the barn.",
+            "The owl is sleeping in the barn."
+        ));
+        assert!(is_minimal_fix(
+            "The owls is sleeping in the barn.",
+            "The owls are sleeping in the barn."
+        ));
     }
 
     #[test]
     fn a_grammar_fix_does_not_add_or_drop_content() {
         let src = "Yesterday me and him goes to the shop and buyed three apple.";
-        assert!(is_minimal_fix(src, "Yesterday he and I went to the shop and bought three apples."));
+        assert!(is_minimal_fix(
+            src,
+            "Yesterday he and I went to the shop and bought three apples."
+        ));
         assert!(!is_minimal_fix(src, "Yesterday he and I went to the new supermarket downtown, bought fresh fruit and vegetables there."));
-        assert!(!is_minimal_fix("I has a dog and a cat and a bird and a fish.", "I have a dog."));
+        assert!(!is_minimal_fix(
+            "I has a dog and a cat and a bird and a fish.",
+            "I have a dog."
+        ));
         assert!(is_minimal_fix("i and me go zoo", "He and I go to the zoo."));
     }
 
     #[test]
     fn an_alternative_that_drops_part_of_the_sentence_is_not_an_alternative() {
-        let (source, polished) = ("im ali and i work as softwar devloper", "Ich bin Ali und arbeite als Softwareentwickler");
-        assert!(!content_preserved("de", source, polished, "Ich arbeite als Softwareentwickler"), "\"Ich bin Ali\" is missing");
-        assert!(content_preserved("de", source, polished, "Ich heiße Ali und arbeite als Softwareentwickler"));
-        assert!(content_preserved("de", source, polished, "Mein Name ist Ali und ich arbeite als Softwareentwickler"));
-        assert!(!content_preserved("de", source, polished, "Ich bin Peter und arbeite als Softwareentwickler"), "the name is kept");
+        let (source, polished) = (
+            "im ali and i work as softwar devloper",
+            "Ich bin Ali und arbeite als Softwareentwickler",
+        );
+        assert!(
+            !content_preserved("de", source, polished, "Ich arbeite als Softwareentwickler"),
+            "\"Ich bin Ali\" is missing"
+        );
+        assert!(content_preserved(
+            "de",
+            source,
+            polished,
+            "Ich heiße Ali und arbeite als Softwareentwickler"
+        ));
+        assert!(content_preserved(
+            "de",
+            source,
+            polished,
+            "Mein Name ist Ali und ich arbeite als Softwareentwickler"
+        ));
+        assert!(
+            !content_preserved(
+                "de",
+                source,
+                polished,
+                "Ich bin Peter und arbeite als Softwareentwickler"
+            ),
+            "the name is kept"
+        );
         assert!(!content_preserved("de", source, polished, "Ich bin Ali und arbeite als Softwareentwickler in einer großen Firma in Berlin seit vielen Jahren"), "nothing added");
-        assert!(content_preserved("ja", "x", "a", "b"), "not compared word by word");
+        assert!(
+            content_preserved("ja", "x", "a", "b"),
+            "not compared word by word"
+        );
     }
 
     #[test]

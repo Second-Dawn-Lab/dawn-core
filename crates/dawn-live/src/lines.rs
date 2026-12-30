@@ -13,11 +13,17 @@ const MAX_LINES_PER_CAPTION: usize = 3;
 
 /// Split recognized text into its lines (empty ones dropped).
 pub fn split_lines(text: &str) -> Vec<String> {
-    text.lines().map(|l| l.split_whitespace().collect::<Vec<_>>().join(" ")).filter(|l| !l.is_empty()).collect()
+    text.lines()
+        .map(|l| l.split_whitespace().collect::<Vec<_>>().join(" "))
+        .filter(|l| !l.is_empty())
+        .collect()
 }
 
 fn ends_sentence(line: &str) -> bool {
-    line.trim_end().ends_with(['.', '!', '?', '\u{2026}', ':', '"', '\u{201d}', '\u{bb}', ')', '\u{3002}', '\u{ff01}', '\u{ff1f}', '\u{61f}', '\u{964}'])
+    line.trim_end().ends_with([
+        '.', '!', '?', '\u{2026}', ':', '"', '\u{201d}', '\u{bb}', ')', '\u{3002}', '\u{ff01}',
+        '\u{ff1f}', '\u{61f}', '\u{964}',
+    ])
 }
 
 /// One screen line of the conversation.
@@ -44,25 +50,58 @@ pub struct LineTracker {
 
 impl Default for LineTracker {
     fn default() -> Self {
-        Self { said: Vec::new(), floor: 0, next_id: FIRST_ID, open: None, pause_ms: 1800 }
+        Self {
+            said: Vec::new(),
+            floor: 0,
+            next_id: FIRST_ID,
+            open: None,
+            pause_ms: 1800,
+        }
     }
 }
 
 impl LineTracker {
     fn update(&self, caption: u64, finished: bool) -> CaptionUpdate {
-        let text: Vec<&str> = self.said.iter().filter(|l| l.caption == caption).map(|l| l.text.as_str()).collect();
-        CaptionUpdate { id: caption, speaker: None, text: text.join(" "), finished }
+        let text: Vec<&str> = self
+            .said
+            .iter()
+            .filter(|l| l.caption == caption)
+            .map(|l| l.text.as_str())
+            .collect();
+        CaptionUpdate {
+            id: caption,
+            speaker: None,
+            text: text.join(" "),
+            finished,
+        }
     }
 
     /// The lines of a stable read, top to bottom; returns the captions that are new or have other text now.
     pub fn push(&mut self, now_ms: u64, lines: &[String]) -> Vec<CaptionUpdate> {
-        let seen: Vec<(&String, Vec<String>)> = lines.iter().map(|l| (l, keys(&l.split_whitespace().collect::<Vec<_>>()))).filter(|(_, k)| !k.is_empty()).collect();
+        let seen: Vec<(&String, Vec<String>)> = lines
+            .iter()
+            .map(|l| (l, keys(&l.split_whitespace().collect::<Vec<_>>())))
+            .filter(|(_, k)| !k.is_empty())
+            .collect();
         if seen.is_empty() {
             return Vec::new();
         }
         let places = {
-            let known: Vec<Item> = self.said.iter().map(|l| Item { speaker: None, words: &l.keys }).collect();
-            let items: Vec<Item> = seen.iter().map(|(_, k)| Item { speaker: None, words: k }).collect();
+            let known: Vec<Item> = self
+                .said
+                .iter()
+                .map(|l| Item {
+                    speaker: None,
+                    words: &l.keys,
+                })
+                .collect();
+            let items: Vec<Item> = seen
+                .iter()
+                .map(|(_, k)| Item {
+                    speaker: None,
+                    words: k,
+                })
+                .collect();
             align(&known, &items, self.floor, self.floor < self.said.len())
         };
         let newest = self.said.len().wrapping_sub(1);
@@ -85,19 +124,37 @@ impl LineTracker {
             }
         }
         // New lines are the unknown ones below everything that is known.
-        let first_new = places.iter().rposition(Option::is_some).map_or(0, |i| i + 1);
+        let first_new = places
+            .iter()
+            .rposition(Option::is_some)
+            .map_or(0, |i| i + 1);
         // The line above the first new one on screen is the newest line of the conversation.
         let mut follows = first_new > 0 && places[first_new - 1] == Some(newest);
         for (text, k) in seen.iter().skip(first_new) {
             let continued = match self.said.last() {
-                Some(last) if follows && !ends_sentence(&last.text) && self.said.iter().filter(|l| l.caption == last.caption).count() < MAX_LINES_PER_CAPTION => Some(last.caption),
+                Some(last)
+                    if follows
+                        && !ends_sentence(&last.text)
+                        && self
+                            .said
+                            .iter()
+                            .filter(|l| l.caption == last.caption)
+                            .count()
+                            < MAX_LINES_PER_CAPTION =>
+                {
+                    Some(last.caption)
+                }
                 _ => None,
             };
             let caption = continued.unwrap_or_else(|| {
                 self.next_id += 1;
                 self.next_id
             });
-            self.said.push(Line { caption, text: (*text).clone(), keys: k.clone() });
+            self.said.push(Line {
+                caption,
+                text: (*text).clone(),
+                keys: k.clone(),
+            });
             changed.insert(caption);
             follows = true;
         }
@@ -139,7 +196,11 @@ impl LineTracker {
 
     /// The running caption is over.
     pub fn finish(&mut self) -> Vec<CaptionUpdate> {
-        self.open.take().map(|(id, _)| self.update(id, true)).into_iter().collect()
+        self.open
+            .take()
+            .map(|(id, _)| self.update(id, true))
+            .into_iter()
+            .collect()
     }
 
     /// Forget the conversation (ids keep counting).
@@ -160,7 +221,10 @@ mod tests {
 
     /// The updates as (number of the caption, text, finished).
     fn push(t: &mut LineTracker, now: u64, items: &[&str]) -> Vec<(u64, String, bool)> {
-        t.push(now, &lines(items)).into_iter().map(|u| (u.id - FIRST_ID, u.text, u.finished)).collect()
+        t.push(now, &lines(items))
+            .into_iter()
+            .map(|u| (u.id - FIRST_ID, u.text, u.finished))
+            .collect()
     }
 
     fn live(id: u64, text: &str) -> (u64, String, bool) {
@@ -173,27 +237,68 @@ mod tests {
 
     #[test]
     fn text_is_split_into_clean_lines() {
-        assert_eq!(split_lines("  Hello   there \n\n How are you?\n"), ["Hello there", "How are you?"]);
+        assert_eq!(
+            split_lines("  Hello   there \n\n How are you?\n"),
+            ["Hello there", "How are you?"]
+        );
         assert!(split_lines(" \n ").is_empty());
     }
 
     #[test]
     fn a_sentence_on_two_screen_lines_is_one_caption() {
         let mut t = LineTracker::default();
-        assert_eq!(push(&mut t, 0, &["We will begin with", "the quarterly report."]), [live(1, "We will begin with the quarterly report.")]);
+        assert_eq!(
+            push(&mut t, 0, &["We will begin with", "the quarterly report."]),
+            [live(1, "We will begin with the quarterly report.")]
+        );
         // The second line arrives later: the same caption with more text.
         let mut t = LineTracker::default();
         push(&mut t, 0, &["We will begin with"]);
-        assert_eq!(push(&mut t, 500, &["We will begin with", "the quarterly report."]), [live(1, "We will begin with the quarterly report.")]);
+        assert_eq!(
+            push(
+                &mut t,
+                500,
+                &["We will begin with", "the quarterly report."]
+            ),
+            [live(1, "We will begin with the quarterly report.")]
+        );
     }
 
     #[test]
     fn scrolling_captions_give_only_the_new_line_and_finish_the_one_above() {
         let mut t = LineTracker::default();
-        push(&mut t, 0, &["The first point is the budget.", "The second point is hiring."]);
-        let u = push(&mut t, 500, &["The second point is hiring.", "The third point is the office."]);
-        assert_eq!(u, [done(2, "The second point is hiring."), live(3, "The third point is the office.")]);
-        assert!(push(&mut t, 900, &["The second point is hiring.", "The third point is the office."]).is_empty());
+        push(
+            &mut t,
+            0,
+            &[
+                "The first point is the budget.",
+                "The second point is hiring.",
+            ],
+        );
+        let u = push(
+            &mut t,
+            500,
+            &[
+                "The second point is hiring.",
+                "The third point is the office.",
+            ],
+        );
+        assert_eq!(
+            u,
+            [
+                done(2, "The second point is hiring."),
+                live(3, "The third point is the office.")
+            ]
+        );
+        assert!(push(
+            &mut t,
+            900,
+            &[
+                "The second point is hiring.",
+                "The third point is the office."
+            ]
+        )
+        .is_empty());
         // The top line leaves the area: nothing changes.
         assert!(push(&mut t, 1300, &["The third point is the office."]).is_empty());
     }
@@ -201,18 +306,56 @@ mod tests {
     #[test]
     fn a_growing_line_that_moved_up_with_its_last_words_is_updated_not_repeated() {
         let mut t = LineTracker::default();
-        push(&mut t, 0, &["Earlier sentence stays here.", "We are going to"]);
-        let u = push(&mut t, 500, &["We are going to the market today.", "Bring your own bag."]);
-        assert_eq!(u, [done(2, "We are going to the market today."), live(3, "Bring your own bag.")]);
+        push(
+            &mut t,
+            0,
+            &["Earlier sentence stays here.", "We are going to"],
+        );
+        let u = push(
+            &mut t,
+            500,
+            &["We are going to the market today.", "Bring your own bag."],
+        );
+        assert_eq!(
+            u,
+            [
+                done(2, "We are going to the market today."),
+                live(3, "Bring your own bag.")
+            ]
+        );
     }
 
     #[test]
     fn ocr_slips_and_a_cut_top_line_change_nothing_but_a_correction_does() {
         let mut t = LineTracker::default();
-        push(&mut t, 0, &["We went to the market early.", "The apples were very good."]);
-        assert!(push(&mut t, 500, &["We went to the rnarket early.", "The apples were very good."]).is_empty());
-        assert!(push(&mut t, 900, &["the market early.", "The apples were very good."]).is_empty());
-        let u = push(&mut t, 1300, &["We went to the market early.", "The apples were rather good."]);
+        push(
+            &mut t,
+            0,
+            &["We went to the market early.", "The apples were very good."],
+        );
+        assert!(push(
+            &mut t,
+            500,
+            &[
+                "We went to the rnarket early.",
+                "The apples were very good."
+            ]
+        )
+        .is_empty());
+        assert!(push(
+            &mut t,
+            900,
+            &["the market early.", "The apples were very good."]
+        )
+        .is_empty());
+        let u = push(
+            &mut t,
+            1300,
+            &[
+                "We went to the market early.",
+                "The apples were rather good.",
+            ],
+        );
         assert_eq!(u, [live(2, "The apples were rather good.")]);
     }
 
@@ -234,18 +377,32 @@ mod tests {
         assert_eq!((u.len(), u[0].finished), (1, true));
         assert!(t.tick(5000).is_empty());
         t.reset();
-        assert_eq!(push(&mut t, 6000, &["Hello there, everyone."]), [live(2, "Hello there, everyone.")]);
+        assert_eq!(
+            push(&mut t, 6000, &["Hello there, everyone."]),
+            [live(2, "Hello there, everyone.")]
+        );
     }
 
     #[test]
     fn captions_without_punctuation_do_not_grow_without_end() {
         let mut t = LineTracker::default();
-        let all = ["so the first thing", "we want to talk about", "is the plan for", "the coming spring season"];
+        let all = [
+            "so the first thing",
+            "we want to talk about",
+            "is the plan for",
+            "the coming spring season",
+        ];
         push(&mut t, 0, &all[..1]);
         push(&mut t, 400, &all[..2]);
         push(&mut t, 800, &all[1..3]);
         let u = push(&mut t, 1200, &all[2..]);
         assert_eq!(u.last().unwrap(), &live(2, "the coming spring season"));
-        assert_eq!(u.first().unwrap(), &done(1, "so the first thing we want to talk about is the plan for"));
+        assert_eq!(
+            u.first().unwrap(),
+            &done(
+                1,
+                "so the first thing we want to talk about is the plan for"
+            )
+        );
     }
 }

@@ -48,7 +48,7 @@ Not considered because their terms forbid redistribution: dict.cc, Linguee, PONS
 
 ## Packs (v0.3.0)
 
-Built with `dawn-dict-build pair <lang> <Language>` from the kaikki.org extracts of 2026-10; all 13 together are 119 MB to download. Thin means fewer than about 15,000 entries; **Beta** is set in the catalog for packs under 5,000 entries (none) and for Chinese.
+Built with `dawn-dict-build pair <lang> <Language>` from the kaikki.org extracts of 2026-10; all 13 together are 119 MB to download; Ukrainian (December 2026) is a 14th pack of 5.9 MB. Thin means fewer than about 15,000 entries; **Beta** is set in the catalog for packs under 5,000 entries (none) and for Chinese.
 
 | Language | Pack | to English (entries) | from English (entries) | Download | Quality |
 |---|---|---|---|---|---|
@@ -63,6 +63,7 @@ Built with `dawn-dict-build pair <lang> <Language>` from the kaikki.org extracts
 | Punjabi | `en-pa.zip` | 8,046 | 10,597 | 1.2 MB | thin |
 | Russian | `en-ru.zip` | 62,442 | 57,661 | 10.9 MB | good; stress marks are ignored when looking up |
 | Turkish | `en-tr.zip` | 29,210 | 27,780 | 13.4 MB | fair; case and possessive forms only where Wiktionary lists them (evlerimizde leads to ev) |
+| Ukrainian | `en-uk.zip` | 31,541 | 33,384 | 5.9 MB | fair; stress marks and apostrophes (also the typographic ’) are ignored when looking up; inflected forms lead to the base form (книгами leads to книга) |
 | Urdu | `en-ur.zip` | 8,986 | 12,993 | 1.3 MB | thin |
 | Chinese | `en-zh.zip` | 194,926 | 118,466 | 15.3 MB | **Beta**: headwords are mostly traditional characters, simplified-only words are often missing; no word splitting |
 

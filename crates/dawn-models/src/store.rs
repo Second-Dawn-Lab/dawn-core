@@ -59,7 +59,10 @@ struct InstalledFile {
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Step {
     /// Bytes downloaded so far across the language's missing models, and the expected total.
-    Downloading { done: u64, total: u64 },
+    Downloading {
+        done: u64,
+        total: u64,
+    },
     Verifying,
     Extracting,
 }
@@ -96,7 +99,11 @@ pub fn sha256_file(path: &Path) -> std::io::Result<String> {
         }
         hasher.update(&buf[..n]);
     }
-    Ok(hasher.finalize().iter().map(|b| format!("{b:02x}")).collect())
+    Ok(hasher
+        .finalize()
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect())
 }
 
 impl ModelStore {
@@ -136,7 +143,8 @@ impl ModelStore {
 
     /// Installed means: listed in `installed.json` and the folder still exists.
     pub fn is_installed(&self, id: &str) -> bool {
-        self.model_dir(id).join("model.bin").exists() && self.read_installed().models.iter().any(|m| m.id == id)
+        self.model_dir(id).join("model.bin").exists()
+            && self.read_installed().models.iter().any(|m| m.id == id)
     }
 
     /// The hub is built in; any other language must have been installed and have all its models.
@@ -145,19 +153,30 @@ impl ModelStore {
             return true;
         }
         self.read_installed().languages.iter().any(|l| l == code)
-            && catalog
-                .language(code)
-                .is_some_and(|l| !l.models.is_empty() && l.models.iter().all(|id| catalog.model(id).is_some() && self.is_installed(id)))
+            && catalog.language(code).is_some_and(|l| {
+                !l.models.is_empty()
+                    && l.models
+                        .iter()
+                        .all(|id| catalog.model(id).is_some() && self.is_installed(id))
+            })
     }
 
     /// An installed model that can translate `from -> to` (the most specialized one), with its folder.
     pub fn find_model(&self, catalog: &Catalog, from: &str, to: &str) -> Option<(Model, PathBuf)> {
-        catalog.models_serving(from, to).into_iter().find(|m| self.is_installed(&m.id)).map(|m| (m.clone(), self.model_dir(&m.id)))
+        catalog
+            .models_serving(from, to)
+            .into_iter()
+            .find(|m| self.is_installed(&m.id))
+            .map(|m| (m.clone(), self.model_dir(&m.id)))
     }
 
     /// Models of a language that still have to be downloaded.
     pub fn missing_models<'a>(&self, catalog: &'a Catalog, code: &str) -> Vec<&'a Model> {
-        catalog.language_models(code).into_iter().filter(|m| !self.is_installed(&m.id)).collect()
+        catalog
+            .language_models(code)
+            .into_iter()
+            .filter(|m| !self.is_installed(&m.id))
+            .collect()
     }
 
     /// Ids of models that installed languages other than `code` still need.
@@ -184,9 +203,17 @@ impl ModelStore {
         let models = catalog.language_models(code);
         let needed = self.needed_by_others(catalog, code);
         LanguageSizes {
-            download: models.iter().filter(|m| !self.is_installed(&m.id)).map(|m| m.size_bytes).sum(),
+            download: models
+                .iter()
+                .filter(|m| !self.is_installed(&m.id))
+                .map(|m| m.size_bytes)
+                .sum(),
             total: models.iter().map(|m| m.size_bytes).sum(),
-            freeable: models.iter().filter(|m| self.is_installed(&m.id) && !needed.contains(&m.id)).map(|m| m.size_bytes).sum(),
+            freeable: models
+                .iter()
+                .filter(|m| self.is_installed(&m.id) && !needed.contains(&m.id))
+                .map(|m| m.size_bytes)
+                .sum(),
         }
     }
 
@@ -206,39 +233,67 @@ impl ModelStore {
     /// Installed means: in the list and its `info.json` is there (a half-extracted pack has none).
     pub fn is_dictionary_installed(&self, id: &str) -> bool {
         let store = self.dictionary_store();
-        store.model_dir(id).join("info.json").exists() && store.read_installed().models.iter().any(|m| m.id == id)
+        store.model_dir(id).join("info.json").exists()
+            && store.read_installed().models.iter().any(|m| m.id == id)
     }
 
     /// Download, verify (sha256) and extract a dictionary pack. Same download rules as [`ModelStore::install_model`].
-    pub fn install_dictionary(&self, dictionary: &Dictionary, opts: &InstallOptions, on_step: &mut dyn FnMut(StepKind)) -> Result<()> {
-        self.dictionary_store().install_archive(&dictionary.as_model(), "info.json", opts, on_step)
+    pub fn install_dictionary(
+        &self,
+        dictionary: &Dictionary,
+        opts: &InstallOptions,
+        on_step: &mut dyn FnMut(StepKind),
+    ) -> Result<()> {
+        self.dictionary_store()
+            .install_archive(&dictionary.as_model(), "info.json", opts, on_step)
     }
 
     pub fn remove_dictionary(&self, id: &str) -> Result<()> {
-        self.dictionary_store().remove_model_files(&[id.to_string()])
+        self.dictionary_store()
+            .remove_model_files(&[id.to_string()])
     }
 
     /// The urls are tried in order. A url that fails to download, or that delivers a file whose
     /// sha256 differs from the catalog, is skipped in favor of the next one; only when all of them
     /// fail is the last error returned. `on_step` gets the per-model download progress as
     /// `(done, total)` bytes.
-    pub fn install_model(&self, model: &Model, opts: &InstallOptions, on_step: &mut dyn FnMut(StepKind)) -> Result<()> {
+    pub fn install_model(
+        &self,
+        model: &Model,
+        opts: &InstallOptions,
+        on_step: &mut dyn FnMut(StepKind),
+    ) -> Result<()> {
         self.install_archive(model, "model.bin", opts, on_step)
     }
 
     /// Download `model` (trying every url in turn) and check its sha256. Returns the verified file and its checksum.
     /// A partial file of the last url is kept for a resume; a file that fails the check is deleted.
-    fn fetch_verified(&self, model: &Model, ext: &str, opts: &InstallOptions, on_step: &mut dyn FnMut(StepKind)) -> Result<(PathBuf, String)> {
+    fn fetch_verified(
+        &self,
+        model: &Model,
+        ext: &str,
+        opts: &InstallOptions,
+        on_step: &mut dyn FnMut(StepKind),
+    ) -> Result<(PathBuf, String)> {
         let unpublished = |u: &String| u.trim().is_empty() || u == "TBD";
-        if model.urls.is_empty() || model.urls.iter().any(unpublished) || model.sha256.is_empty() || model.sha256 == "TBD" {
+        if model.urls.is_empty()
+            || model.urls.iter().any(unpublished)
+            || model.sha256.is_empty()
+            || model.sha256 == "TBD"
+        {
             return Err(ModelError::NotPublished(model.id.clone()));
         }
-        let part = self.root.join(".downloads").join(format!("{}.{ext}.part", model.id));
+        let part = self
+            .root
+            .join(".downloads")
+            .join(format!("{}.{ext}.part", model.id));
         let mut failure = None;
         let mut verified = None;
         for (i, url) in model.urls.iter().enumerate() {
             let last = i + 1 == model.urls.len();
-            match download(url, &part, opts.proxy, opts.cancel, &mut |done, total| on_step(StepKind::Downloading(done, total))) {
+            match download(url, &part, opts.proxy, opts.cancel, &mut |done, total| {
+                on_step(StepKind::Downloading(done, total))
+            }) {
                 Ok(()) => {}
                 Err(ModelError::Cancelled) => return Err(ModelError::Cancelled),
                 Err(err) => {
@@ -258,7 +313,10 @@ impl ModelStore {
                 break;
             }
             let _ = fs::remove_file(&part);
-            failure = Some(ModelError::Checksum { expected: model.sha256.clone(), actual });
+            failure = Some(ModelError::Checksum {
+                expected: model.sha256.clone(),
+                actual,
+            });
         }
         match verified {
             Some(actual) => Ok((part, actual)),
@@ -273,15 +331,26 @@ impl ModelStore {
         file.models.retain(|m| m.id != model.id);
         file.models.push(InstalledModel {
             id: model.id.clone(),
-            size_bytes: fs::metadata(part).map(|m| m.len()).unwrap_or(model.size_bytes),
+            size_bytes: fs::metadata(part)
+                .map(|m| m.len())
+                .unwrap_or(model.size_bytes),
             sha256: actual,
-            installed_at: SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0),
+            installed_at: SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .map(|d| d.as_secs())
+                .unwrap_or(0),
         });
         self.write_installed(&file)
     }
 
     /// The download, check and extraction both kinds of pack share; `required` is the file an archive of this kind must contain.
-    fn install_archive(&self, model: &Model, required: &str, opts: &InstallOptions, on_step: &mut dyn FnMut(StepKind)) -> Result<()> {
+    fn install_archive(
+        &self,
+        model: &Model,
+        required: &str,
+        opts: &InstallOptions,
+        on_step: &mut dyn FnMut(StepKind),
+    ) -> Result<()> {
         let (part, actual) = self.fetch_verified(model, "zip", opts, on_step)?;
 
         on_step(StepKind::Extracting);
@@ -328,7 +397,12 @@ impl ModelStore {
 
     /// Download, verify (sha256) and install an LLM pack. A model is one GGUF file; a runtime is a zip that is extracted
     /// and must contain `pack.file`. Same download rules as [`ModelStore::install_model`].
-    pub fn install_llm(&self, pack: &LlmPack, opts: &InstallOptions, on_step: &mut dyn FnMut(StepKind)) -> Result<()> {
+    pub fn install_llm(
+        &self,
+        pack: &LlmPack,
+        opts: &InstallOptions,
+        on_step: &mut dyn FnMut(StepKind),
+    ) -> Result<()> {
         let store = self.llm_store();
         if pack.is_runtime() {
             return store.install_archive(&pack.as_model(), &pack.file, opts, on_step);
@@ -355,7 +429,13 @@ impl ModelStore {
 
     /// Install every missing model of a language. Progress is aggregated over what has to be
     /// downloaded; models another language already installed cost nothing.
-    pub fn install_language(&self, catalog: &Catalog, code: &str, opts: &InstallOptions, on_step: &mut dyn FnMut(Step)) -> Result<()> {
+    pub fn install_language(
+        &self,
+        catalog: &Catalog,
+        code: &str,
+        opts: &InstallOptions,
+        on_step: &mut dyn FnMut(Step),
+    ) -> Result<()> {
         if catalog.language(code).is_none() {
             return Err(ModelError::UnknownLanguage(code.to_string()));
         }
@@ -366,7 +446,10 @@ impl ModelStore {
             let base = finished;
             self.install_model(model, opts, &mut |kind| {
                 on_step(match kind {
-                    StepKind::Downloading(done, _) => Step::Downloading { done: base + done, total },
+                    StepKind::Downloading(done, _) => Step::Downloading {
+                        done: base + done,
+                        total,
+                    },
                     StepKind::Verifying => Step::Verifying,
                     StepKind::Extracting => Step::Extracting,
                 })
@@ -380,7 +463,9 @@ impl ModelStore {
     /// Remove a language's models, except those another installed language still needs.
     /// Returns the ids that were removed.
     pub fn uninstall_language(&self, catalog: &Catalog, code: &str) -> Result<Vec<String>> {
-        let language = catalog.language(code).ok_or_else(|| ModelError::UnknownLanguage(code.to_string()))?;
+        let language = catalog
+            .language(code)
+            .ok_or_else(|| ModelError::UnknownLanguage(code.to_string()))?;
         self.mark_language(code, false)?;
         let needed = self.needed_by_others(catalog, code);
 
@@ -408,9 +493,12 @@ impl ModelStore {
     /// All of a language's models are on disk (the hub always is), whether or not it is active.
     pub fn is_language_available(&self, catalog: &Catalog, code: &str) -> bool {
         code == catalog.hub
-            || catalog
-                .language(code)
-                .is_some_and(|l| !l.models.is_empty() && l.models.iter().all(|id| catalog.model(id).is_some() && self.is_installed(id)))
+            || catalog.language(code).is_some_and(|l| {
+                !l.models.is_empty()
+                    && l.models
+                        .iter()
+                        .all(|id| catalog.model(id).is_some() && self.is_installed(id))
+            })
     }
 
     /// Codes of the active languages (not including the built-in hub).
@@ -432,10 +520,17 @@ impl ModelStore {
     /// Hide a language from the pickers. The files stay. Returns the ids of its models that no
     /// other active language needs any more (the caller can offer to delete them).
     pub fn deactivate_language(&self, catalog: &Catalog, code: &str) -> Result<Vec<String>> {
-        let language = catalog.language(code).ok_or_else(|| ModelError::UnknownLanguage(code.to_string()))?;
+        let language = catalog
+            .language(code)
+            .ok_or_else(|| ModelError::UnknownLanguage(code.to_string()))?;
         self.mark_language(code, false)?;
         let needed = self.needed_by_others(catalog, code);
-        Ok(language.models.iter().filter(|id| self.is_installed(id) && !needed.contains(id)).cloned().collect())
+        Ok(language
+            .models
+            .iter()
+            .filter(|id| self.is_installed(id) && !needed.contains(id))
+            .cloned()
+            .collect())
     }
 
     /// Installed models that no active language needs.
@@ -446,21 +541,34 @@ impl ModelStore {
             .filter(|l| self.is_language_installed(catalog, &l.code))
             .flat_map(|l| l.models.iter().cloned())
             .collect();
-        self.read_installed().models.into_iter().filter(|m| !needed.contains(&m.id)).collect()
+        self.read_installed()
+            .models
+            .into_iter()
+            .filter(|m| !needed.contains(&m.id))
+            .collect()
     }
 
     /// Delete model files that no active language needs. Models that are needed again by now are
     /// left alone. Returns the bytes freed.
     pub fn delete_orphaned(&self, catalog: &Catalog, ids: &[String]) -> Result<u64> {
-        let orphans: Vec<InstalledModel> = self.orphaned_models(catalog).into_iter().filter(|m| ids.contains(&m.id)).collect();
-        let freed = orphans.iter().map(|m| catalog.model(&m.id).map_or(m.size_bytes, |c| c.size_bytes)).sum();
+        let orphans: Vec<InstalledModel> = self
+            .orphaned_models(catalog)
+            .into_iter()
+            .filter(|m| ids.contains(&m.id))
+            .collect();
+        let freed = orphans
+            .iter()
+            .map(|m| catalog.model(&m.id).map_or(m.size_bytes, |c| c.size_bytes))
+            .sum();
         self.remove_model_files(&orphans.iter().map(|m| m.id.clone()).collect::<Vec<_>>())?;
         Ok(freed)
     }
 
     /// Delete every model file of a language, even ones other languages share (used to repair).
     pub fn delete_language_files(&self, catalog: &Catalog, code: &str) -> Result<()> {
-        let language = catalog.language(code).ok_or_else(|| ModelError::UnknownLanguage(code.to_string()))?;
+        let language = catalog
+            .language(code)
+            .ok_or_else(|| ModelError::UnknownLanguage(code.to_string()))?;
         self.remove_model_files(&language.models)
     }
 
@@ -484,9 +592,19 @@ impl ModelStore {
     pub fn activation_offer(&self, catalog: &Catalog, code: &str) -> Result<Vec<String>> {
         let _guard = INSTALLED_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let mut file = self.read_installed();
-        let mine: Vec<String> = catalog.language(code).map(|l| l.models.clone()).unwrap_or_default();
-        let fresh: Vec<String> = file.models.iter().filter(|m| mine.contains(&m.id) && !file.offered_models.contains(&m.id)).map(|m| m.id.clone()).collect();
-        let on_disk = |id: &String| file.models.iter().any(|m| &m.id == id) && self.model_dir(id).join("model.bin").exists();
+        let mine: Vec<String> = catalog
+            .language(code)
+            .map(|l| l.models.clone())
+            .unwrap_or_default();
+        let fresh: Vec<String> = file
+            .models
+            .iter()
+            .filter(|m| mine.contains(&m.id) && !file.offered_models.contains(&m.id))
+            .map(|m| m.id.clone())
+            .collect();
+        let on_disk = |id: &String| {
+            file.models.iter().any(|m| &m.id == id) && self.model_dir(id).join("model.bin").exists()
+        };
         let others: Vec<String> = catalog
             .languages
             .iter()
@@ -517,7 +635,9 @@ fn extract_zip(archive: &Path, into: &Path, required: &str) -> Result<()> {
     fs::create_dir_all(into)?;
     for i in 0..zip.len() {
         let mut entry = zip.by_index(i)?;
-        let relative = entry.enclosed_name().ok_or_else(|| ModelError::InvalidArchive(format!("unsafe path {}", entry.name())))?;
+        let relative = entry
+            .enclosed_name()
+            .ok_or_else(|| ModelError::InvalidArchive(format!("unsafe path {}", entry.name())))?;
         let out = into.join(relative);
         if entry.is_dir() {
             fs::create_dir_all(&out)?;
@@ -543,7 +663,11 @@ mod tests {
     static COUNTER: AtomicU64 = AtomicU64::new(0);
 
     fn temp_dir() -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("dawn-models-test-{}-{}", std::process::id(), COUNTER.fetch_add(1, Ordering::SeqCst)));
+        let dir = std::env::temp_dir().join(format!(
+            "dawn-models-test-{}-{}",
+            std::process::id(),
+            COUNTER.fetch_add(1, Ordering::SeqCst)
+        ));
         fs::create_dir_all(&dir).unwrap();
         dir
     }
@@ -558,7 +682,8 @@ mod tests {
         if with_model_bin {
             zip.start_file("model.bin", options).unwrap();
             // The name is part of the content, so archives with different names have different checksums.
-            zip.write_all(format!("fake weights {name}").as_bytes()).unwrap();
+            zip.write_all(format!("fake weights {name}").as_bytes())
+                .unwrap();
         }
         zip.start_file("source.spm", options).unwrap();
         zip.write_all(b"spm").unwrap();
@@ -606,7 +731,10 @@ mod tests {
     }
 
     fn opts(cancel: &AtomicBool) -> InstallOptions<'_> {
-        InstallOptions { proxy: None, cancel }
+        InstallOptions {
+            proxy: None,
+            cancel,
+        }
     }
 
     /// German (two own models) plus Urdu and Hindi sharing one multilingual model and one reverse model.
@@ -619,7 +747,12 @@ mod tests {
 
     fn world() -> World {
         let dir = temp_dir();
-        let (a, b, c, d) = (make_archive(&dir, "en-de", true), make_archive(&dir, "de-en", true), make_archive(&dir, "inc", true), make_archive(&dir, "inc-en", true));
+        let (a, b, c, d) = (
+            make_archive(&dir, "en-de", true),
+            make_archive(&dir, "de-en", true),
+            make_archive(&dir, "inc", true),
+            make_archive(&dir, "inc-en", true),
+        );
         let catalog = catalog_with(
             vec![
                 model("en-de", &["en"], &["de"], &a),
@@ -627,14 +760,25 @@ mod tests {
                 model("inc", &["en", "de"], &["ur", "hi"], &c),
                 model("inc-en", &["ur", "hi"], &["en"], &d),
             ],
-            vec![("de", vec!["en-de", "de-en"]), ("ur", vec!["inc", "inc-en"]), ("hi", vec!["inc", "inc-en"])],
+            vec![
+                ("de", vec!["en-de", "de-en"]),
+                ("ur", vec!["inc", "inc-en"]),
+                ("hi", vec!["inc", "inc-en"]),
+            ],
         );
-        World { store: ModelStore::new(dir.join("store")), catalog, cancel: AtomicBool::new(false), shared_size: c.2 + d.2 }
+        World {
+            store: ModelStore::new(dir.join("store")),
+            catalog,
+            cancel: AtomicBool::new(false),
+            shared_size: c.2 + d.2,
+        }
     }
 
     impl World {
         fn install(&self, code: &str) {
-            self.store.install_language(&self.catalog, code, &opts(&self.cancel), &mut |_| {}).unwrap();
+            self.store
+                .install_language(&self.catalog, code, &opts(&self.cancel), &mut |_| {})
+                .unwrap();
         }
     }
 
@@ -643,18 +787,29 @@ mod tests {
         let dir = temp_dir();
         let path = dir.join("a.txt");
         fs::write(&path, b"abc").unwrap();
-        assert_eq!(sha256_file(&path).unwrap(), "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
+        assert_eq!(
+            sha256_file(&path).unwrap(),
+            "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+        );
     }
 
     #[test]
     fn language_is_installed_only_when_all_its_models_are() {
         let w = world();
-        assert!(w.store.is_language_installed(&w.catalog, "en"), "hub is built in");
+        assert!(
+            w.store.is_language_installed(&w.catalog, "en"),
+            "hub is built in"
+        );
         assert!(!w.store.is_language_installed(&w.catalog, "de"));
 
         let first = w.catalog.model("en-de").unwrap();
-        w.store.install_model(first, &opts(&w.cancel), &mut |_| {}).unwrap();
-        assert!(!w.store.is_language_installed(&w.catalog, "de"), "one model is not enough");
+        w.store
+            .install_model(first, &opts(&w.cancel), &mut |_| {})
+            .unwrap();
+        assert!(
+            !w.store.is_language_installed(&w.catalog, "de"),
+            "one model is not enough"
+        );
 
         w.install("de");
         assert!(w.store.is_language_installed(&w.catalog, "de"));
@@ -671,15 +826,24 @@ mod tests {
         let store = ModelStore::new(dir.join("store"));
         let cancel = AtomicBool::new(false);
 
-        let err = store.install_model(&bad, &opts(&cancel), &mut |_| {}).unwrap_err();
+        let err = store
+            .install_model(&bad, &opts(&cancel), &mut |_| {})
+            .unwrap_err();
         assert_eq!(err.code(), "checksum");
-        assert!(!store.root().join(".downloads").join("en-de.zip.part").exists());
+        assert!(!store
+            .root()
+            .join(".downloads")
+            .join("en-de.zip.part")
+            .exists());
         assert!(!store.is_installed("en-de"));
     }
 
     /// A model with the given urls in order; `good` is the archive the checksum describes.
     fn with_urls(good: &Archive, urls: Vec<String>) -> Model {
-        Model { urls, ..model("en-de", &["en"], &["de"], good) }
+        Model {
+            urls,
+            ..model("en-de", &["en"], &["de"], good)
+        }
     }
 
     #[test]
@@ -691,7 +855,9 @@ mod tests {
         let store = ModelStore::new(dir.join("store"));
         let cancel = AtomicBool::new(false);
 
-        store.install_model(&m, &opts(&cancel), &mut |_| {}).unwrap();
+        store
+            .install_model(&m, &opts(&cancel), &mut |_| {})
+            .unwrap();
         assert!(store.is_installed("en-de"));
         assert!(store.model_dir("en-de").join("model.bin").exists());
     }
@@ -705,9 +871,15 @@ mod tests {
         let store = ModelStore::new(dir.join("store"));
         let cancel = AtomicBool::new(false);
 
-        store.install_model(&m, &opts(&cancel), &mut |_| {}).unwrap();
+        store
+            .install_model(&m, &opts(&cancel), &mut |_| {})
+            .unwrap();
         assert!(store.is_installed("en-de"));
-        assert_eq!(store.installed_models()[0].sha256, good.1, "the installed file is the verified one");
+        assert_eq!(
+            store.installed_models()[0].sha256,
+            good.1,
+            "the installed file is the verified one"
+        );
     }
 
     #[test]
@@ -740,9 +912,15 @@ mod tests {
         let store = ModelStore::new(dir.join("store"));
         let cancel = AtomicBool::new(false);
 
-        let err = store.install_model(&m, &opts(&cancel), &mut |_| {}).unwrap_err();
+        let err = store
+            .install_model(&m, &opts(&cancel), &mut |_| {})
+            .unwrap_err();
         assert_eq!(err.code(), "checksum");
-        assert!(!store.root().join(".downloads").join("en-de.zip.part").exists());
+        assert!(!store
+            .root()
+            .join(".downloads")
+            .join("en-de.zip.part")
+            .exists());
         assert!(!store.is_installed("en-de"));
     }
 
@@ -750,11 +928,16 @@ mod tests {
     fn when_every_url_is_unreachable_the_network_error_is_returned() {
         let dir = temp_dir();
         let good = make_archive(&dir, "en-de", true);
-        let m = with_urls(&good, vec![file_url(&dir.join("a.zip")), file_url(&dir.join("b.zip"))]);
+        let m = with_urls(
+            &good,
+            vec![file_url(&dir.join("a.zip")), file_url(&dir.join("b.zip"))],
+        );
         let store = ModelStore::new(dir.join("store"));
         let cancel = AtomicBool::new(false);
 
-        let err = store.install_model(&m, &opts(&cancel), &mut |_| {}).unwrap_err();
+        let err = store
+            .install_model(&m, &opts(&cancel), &mut |_| {})
+            .unwrap_err();
         assert_eq!(err.code(), "network");
     }
 
@@ -765,7 +948,13 @@ mod tests {
         let m = with_urls(&good, vec![]);
         let store = ModelStore::new(dir.join("store"));
         let cancel = AtomicBool::new(false);
-        assert_eq!(store.install_model(&m, &opts(&cancel), &mut |_| {}).unwrap_err().code(), "not_published");
+        assert_eq!(
+            store
+                .install_model(&m, &opts(&cancel), &mut |_| {})
+                .unwrap_err()
+                .code(),
+            "not_published"
+        );
     }
 
     #[test]
@@ -774,7 +963,13 @@ mod tests {
         let archive = make_archive(&dir, "broken", false);
         let store = ModelStore::new(dir.join("store"));
         let cancel = AtomicBool::new(false);
-        let err = store.install_model(&model("broken", &["en"], &["de"], &archive), &opts(&cancel), &mut |_| {}).unwrap_err();
+        let err = store
+            .install_model(
+                &model("broken", &["en"], &["de"], &archive),
+                &opts(&cancel),
+                &mut |_| {},
+            )
+            .unwrap_err();
         assert_eq!(err.code(), "invalid_archive");
         assert!(!store.model_dir("broken").exists());
         assert!(!store.root().join(".tmp-broken").exists());
@@ -788,7 +983,13 @@ mod tests {
         m.urls = vec!["TBD".into()];
         let store = ModelStore::new(dir.join("store"));
         let cancel = AtomicBool::new(false);
-        assert_eq!(store.install_model(&m, &opts(&cancel), &mut |_| {}).unwrap_err().code(), "not_published");
+        assert_eq!(
+            store
+                .install_model(&m, &opts(&cancel), &mut |_| {})
+                .unwrap_err()
+                .code(),
+            "not_published"
+        );
     }
 
     #[test]
@@ -798,12 +999,20 @@ mod tests {
         let m = model("en-de", &["en"], &["de"], &archive);
         let store = ModelStore::new(dir.join("store"));
         let cancel = AtomicBool::new(true);
-        let err = store.install_model(&m, &opts(&cancel), &mut |_| {}).unwrap_err();
+        let err = store
+            .install_model(&m, &opts(&cancel), &mut |_| {})
+            .unwrap_err();
         assert_eq!(err.code(), "cancelled");
-        assert!(store.root().join(".downloads").join("en-de.zip.part").exists());
+        assert!(store
+            .root()
+            .join(".downloads")
+            .join("en-de.zip.part")
+            .exists());
 
         cancel.store(false, Ordering::SeqCst);
-        store.install_model(&m, &opts(&cancel), &mut |_| {}).unwrap();
+        store
+            .install_model(&m, &opts(&cancel), &mut |_| {})
+            .unwrap();
         assert!(store.is_installed("en-de"));
     }
 
@@ -834,13 +1043,18 @@ mod tests {
         let w = world();
         w.install("ur");
         assert!(w.store.is_language_installed(&w.catalog, "ur"));
-        assert!(!w.store.is_language_installed(&w.catalog, "hi"), "Hindi only counts once it was installed itself");
+        assert!(
+            !w.store.is_language_installed(&w.catalog, "hi"),
+            "Hindi only counts once it was installed itself"
+        );
 
         // The choice is remembered in installed.json, which every Second Dawn app shares.
         let reopened = ModelStore::new(w.store.root());
         assert!(reopened.is_language_installed(&w.catalog, "ur"));
         assert!(!reopened.is_language_installed(&w.catalog, "hi"));
-        reopened.install_language(&w.catalog, "hi", &opts(&w.cancel), &mut |_| {}).unwrap();
+        reopened
+            .install_language(&w.catalog, "hi", &opts(&w.cancel), &mut |_| {})
+            .unwrap();
         assert!(w.store.is_language_installed(&w.catalog, "hi"));
     }
 
@@ -848,17 +1062,27 @@ mod tests {
     fn sizes_account_for_what_is_already_installed() {
         let w = world();
         let before = w.store.language_sizes(&w.catalog, "hi");
-        assert_eq!((before.download, before.total, before.freeable), (w.shared_size, w.shared_size, 0));
+        assert_eq!(
+            (before.download, before.total, before.freeable),
+            (w.shared_size, w.shared_size, 0)
+        );
 
         w.install("ur");
         let hi = w.store.language_sizes(&w.catalog, "hi");
         assert_eq!(hi.download, 0, "Hindi adds nothing once Urdu is installed");
         assert_eq!(hi.total, w.shared_size);
         let ur = w.store.language_sizes(&w.catalog, "ur");
-        assert_eq!(ur.freeable, w.shared_size, "Urdu is the only installed user of the shared models");
+        assert_eq!(
+            ur.freeable, w.shared_size,
+            "Urdu is the only installed user of the shared models"
+        );
 
         w.install("hi");
-        assert_eq!(w.store.language_sizes(&w.catalog, "ur").freeable, 0, "now Hindi needs them too");
+        assert_eq!(
+            w.store.language_sizes(&w.catalog, "ur").freeable,
+            0,
+            "now Hindi needs them too"
+        );
         assert_eq!(w.store.language_sizes(&w.catalog, "hi").freeable, 0);
     }
 
@@ -868,7 +1092,13 @@ mod tests {
         w.install("ur");
         w.install("hi");
 
-        assert!(w.store.uninstall_language(&w.catalog, "ur").unwrap().is_empty(), "Hindi still needs everything");
+        assert!(
+            w.store
+                .uninstall_language(&w.catalog, "ur")
+                .unwrap()
+                .is_empty(),
+            "Hindi still needs everything"
+        );
         assert!(w.store.is_language_installed(&w.catalog, "hi"));
 
         let removed = w.store.uninstall_language(&w.catalog, "hi").unwrap();
@@ -897,10 +1127,22 @@ mod tests {
         let (m, dir) = w.store.find_model(&w.catalog, "de", "ur").unwrap();
         assert_eq!(m.id, "inc");
         assert_eq!(dir, w.store.model_dir("inc"));
-        assert_eq!(w.store.find_model(&w.catalog, "en", "ur").unwrap().0.id, "inc");
-        assert_eq!(w.store.find_model(&w.catalog, "ur", "en").unwrap().0.id, "inc-en");
-        assert_eq!(w.store.find_model(&w.catalog, "en", "de").unwrap().0.id, "en-de");
-        assert!(w.store.find_model(&w.catalog, "ur", "de").is_none(), "that pair needs the pivot");
+        assert_eq!(
+            w.store.find_model(&w.catalog, "en", "ur").unwrap().0.id,
+            "inc"
+        );
+        assert_eq!(
+            w.store.find_model(&w.catalog, "ur", "en").unwrap().0.id,
+            "inc-en"
+        );
+        assert_eq!(
+            w.store.find_model(&w.catalog, "en", "de").unwrap().0.id,
+            "en-de"
+        );
+        assert!(
+            w.store.find_model(&w.catalog, "ur", "de").is_none(),
+            "that pair needs the pivot"
+        );
     }
 
     #[test]
@@ -924,14 +1166,23 @@ mod tests {
         let w = world();
         w.install("ur"); // downloads the shared models and activates Urdu
         assert!(!w.store.is_language_installed(&w.catalog, "hi"));
-        assert!(w.store.is_language_available(&w.catalog, "hi"), "its models are on disk");
+        assert!(
+            w.store.is_language_available(&w.catalog, "hi"),
+            "its models are on disk"
+        );
 
         w.store.activate_language(&w.catalog, "hi").unwrap();
         let reopened = ModelStore::new(w.store.root());
-        assert_eq!(reopened.active_languages(), vec!["ur".to_string(), "hi".to_string()]);
+        assert_eq!(
+            reopened.active_languages(),
+            vec!["ur".to_string(), "hi".to_string()]
+        );
 
         reopened.deactivate_language(&w.catalog, "hi").unwrap();
-        assert_eq!(ModelStore::new(w.store.root()).active_languages(), vec!["ur".to_string()]);
+        assert_eq!(
+            ModelStore::new(w.store.root()).active_languages(),
+            vec!["ur".to_string()]
+        );
         // Deactivating only hides the language: its files stay.
         assert!(w.store.is_language_available(&w.catalog, "hi"));
         assert_eq!(w.store.installed_models().len(), 2);
@@ -942,7 +1193,13 @@ mod tests {
         let w = world();
         let err = w.store.activate_language(&w.catalog, "de").unwrap_err();
         assert_eq!(err.code(), "not_available");
-        assert_eq!(w.store.activate_language(&w.catalog, "xx").unwrap_err().code(), "unknown_language");
+        assert_eq!(
+            w.store
+                .activate_language(&w.catalog, "xx")
+                .unwrap_err()
+                .code(),
+            "unknown_language"
+        );
     }
 
     #[test]
@@ -952,7 +1209,11 @@ mod tests {
         w.store.activate_language(&w.catalog, "hi").unwrap();
 
         // Urdu and Hindi both use the models: deactivating one frees nothing.
-        assert!(w.store.deactivate_language(&w.catalog, "ur").unwrap().is_empty());
+        assert!(w
+            .store
+            .deactivate_language(&w.catalog, "ur")
+            .unwrap()
+            .is_empty());
         assert!(w.store.orphaned_models(&w.catalog).is_empty());
 
         // Deactivating the last user makes both models deletable.
@@ -967,7 +1228,10 @@ mod tests {
         assert!(w.store.is_language_installed(&w.catalog, "ur"));
 
         w.store.deactivate_language(&w.catalog, "ur").unwrap();
-        assert_eq!(w.store.delete_orphaned(&w.catalog, &orphans).unwrap(), w.shared_size);
+        assert_eq!(
+            w.store.delete_orphaned(&w.catalog, &orphans).unwrap(),
+            w.shared_size
+        );
         assert!(w.store.installed_models().is_empty());
         assert!(!w.store.is_language_available(&w.catalog, "ur"));
     }
@@ -977,34 +1241,66 @@ mod tests {
         let w = world();
         w.install("ur");
         // Right after the download: Hindi shares the models and is not active.
-        assert_eq!(w.store.activation_offer(&w.catalog, "ur").unwrap(), vec!["hi".to_string()]);
+        assert_eq!(
+            w.store.activation_offer(&w.catalog, "ur").unwrap(),
+            vec!["hi".to_string()]
+        );
         // Never again for these models, however often it is asked.
-        assert!(w.store.activation_offer(&w.catalog, "ur").unwrap().is_empty());
-        assert!(w.store.activation_offer(&w.catalog, "hi").unwrap().is_empty());
+        assert!(w
+            .store
+            .activation_offer(&w.catalog, "ur")
+            .unwrap()
+            .is_empty());
+        assert!(w
+            .store
+            .activation_offer(&w.catalog, "hi")
+            .unwrap()
+            .is_empty());
         // The "offered" mark survives reopening the store and a repair re-install.
-        assert!(ModelStore::new(w.store.root()).activation_offer(&w.catalog, "ur").unwrap().is_empty());
+        assert!(ModelStore::new(w.store.root())
+            .activation_offer(&w.catalog, "ur")
+            .unwrap()
+            .is_empty());
         w.store.delete_language_files(&w.catalog, "ur").unwrap();
         w.install("ur");
-        assert!(w.store.activation_offer(&w.catalog, "ur").unwrap().is_empty());
+        assert!(w
+            .store
+            .activation_offer(&w.catalog, "ur")
+            .unwrap()
+            .is_empty());
     }
 
     #[test]
     fn no_offer_when_nothing_is_shared_or_everything_is_active() {
         let w = world();
         w.install("de");
-        assert!(w.store.activation_offer(&w.catalog, "de").unwrap().is_empty(), "German shares nothing");
+        assert!(
+            w.store
+                .activation_offer(&w.catalog, "de")
+                .unwrap()
+                .is_empty(),
+            "German shares nothing"
+        );
 
         let w = world();
         w.install("ur");
         w.store.activate_language(&w.catalog, "hi").unwrap();
-        assert!(w.store.activation_offer(&w.catalog, "ur").unwrap().is_empty(), "Hindi is active already");
+        assert!(
+            w.store
+                .activation_offer(&w.catalog, "ur")
+                .unwrap()
+                .is_empty(),
+            "Hindi is active already"
+        );
     }
 
     #[test]
     fn unknown_language_is_an_error() {
         let store = ModelStore::new(temp_dir());
         let cancel = AtomicBool::new(false);
-        let err = store.install_language(&Catalog::default(), "xx", &opts(&cancel), &mut |_| {}).unwrap_err();
+        let err = store
+            .install_language(&Catalog::default(), "xx", &opts(&cancel), &mut |_| {})
+            .unwrap_err();
         assert_eq!(err.code(), "unknown_language");
     }
 
@@ -1012,12 +1308,20 @@ mod tests {
         let path = dir.join("de-en.zip");
         let mut zip = zip::ZipWriter::new(File::create(&path).unwrap());
         let options = zip::write::SimpleFileOptions::default();
-        for (name, data) in [("info.json", "{}"), ("de-en.dict", "fake"), ("en-de.dict", "fake")] {
+        for (name, data) in [
+            ("info.json", "{}"),
+            ("de-en.dict", "fake"),
+            ("en-de.dict", "fake"),
+        ] {
             zip.start_file(name, options).unwrap();
             zip.write_all(data.as_bytes()).unwrap();
         }
         zip.finish().unwrap();
-        (path.clone(), sha256_file(&path).unwrap(), fs::metadata(&path).unwrap().len())
+        (
+            path.clone(),
+            sha256_file(&path).unwrap(),
+            fs::metadata(&path).unwrap().len(),
+        )
     }
 
     fn dictionary(archive: &Archive) -> Dictionary {
@@ -1043,7 +1347,9 @@ mod tests {
         let pack = dictionary(&archive);
         let cancel = AtomicBool::new(false);
         assert!(!store.is_dictionary_installed("de-en"));
-        store.install_dictionary(&pack, &opts(&cancel), &mut |_| {}).unwrap();
+        store
+            .install_dictionary(&pack, &opts(&cancel), &mut |_| {})
+            .unwrap();
         assert!(store.is_dictionary_installed("de-en"));
         assert!(store.dictionary_dir("de-en").join("de-en.dict").exists());
         // Translation models do not see it (so cleaning up unused models can never delete it).
@@ -1058,7 +1364,11 @@ mod tests {
             id: id.into(),
             kind: kind.into(),
             name: id.into(),
-            tier: if kind == "llm" { "recommended".into() } else { String::new() },
+            tier: if kind == "llm" {
+                "recommended".into()
+            } else {
+                String::new()
+            },
             file: file.into(),
             urls: vec![file_url(&archive.0)],
             size_bytes: archive.2,
@@ -1079,13 +1389,22 @@ mod tests {
         let store = ModelStore::new(dir.join("models"));
         let gguf = dir.join("tiny.gguf");
         fs::write(&gguf, b"GGUF fake weights").unwrap();
-        let archive: Archive = (gguf.clone(), sha256_file(&gguf).unwrap(), fs::metadata(&gguf).unwrap().len());
+        let archive: Archive = (
+            gguf.clone(),
+            sha256_file(&gguf).unwrap(),
+            fs::metadata(&gguf).unwrap().len(),
+        );
         let pack = llm_pack("tiny", "llm", "tiny.gguf", &archive);
         let cancel = AtomicBool::new(false);
         assert!(store.llm_file(&pack).is_none());
         let mut steps = Vec::new();
-        store.install_llm(&pack, &opts(&cancel), &mut |s| steps.push(format!("{s:?}"))).unwrap();
-        assert!(steps.iter().any(|s| s.starts_with("Verifying")), "{steps:?}");
+        store
+            .install_llm(&pack, &opts(&cancel), &mut |s| steps.push(format!("{s:?}")))
+            .unwrap();
+        assert!(
+            steps.iter().any(|s| s.starts_with("Verifying")),
+            "{steps:?}"
+        );
         let file = store.llm_file(&pack).expect("installed");
         assert_eq!(fs::read(&file).unwrap(), b"GGUF fake weights");
         assert!(store.is_llm_installed("tiny"));
@@ -1107,15 +1426,27 @@ mod tests {
         zip.start_file("ggml.dll", options).unwrap();
         zip.write_all(b"dll").unwrap();
         zip.finish().unwrap();
-        let archive: Archive = (path.clone(), sha256_file(&path).unwrap(), fs::metadata(&path).unwrap().len());
+        let archive: Archive = (
+            path.clone(),
+            sha256_file(&path).unwrap(),
+            fs::metadata(&path).unwrap().len(),
+        );
         let pack = llm_pack("runtime", "llm-runtime", "llama-server.exe", &archive);
         let cancel = AtomicBool::new(false);
-        store.install_llm(&pack, &opts(&cancel), &mut |_| {}).unwrap();
+        store
+            .install_llm(&pack, &opts(&cancel), &mut |_| {})
+            .unwrap();
         assert!(store.llm_file(&pack).unwrap().ends_with("llama-server.exe"));
         assert!(store.llm_dir("runtime").join("ggml.dll").exists());
         // A runtime without its executable is refused and leaves nothing behind.
         let wrong = llm_pack("runtime2", "llm-runtime", "llama-cli.exe", &archive);
-        assert_eq!(store.install_llm(&wrong, &opts(&cancel), &mut |_| {}).unwrap_err().code(), "invalid_archive");
+        assert_eq!(
+            store
+                .install_llm(&wrong, &opts(&cancel), &mut |_| {})
+                .unwrap_err()
+                .code(),
+            "invalid_archive"
+        );
         assert!(!store.is_llm_installed("runtime2"));
     }
 
@@ -1128,7 +1459,9 @@ mod tests {
         let archive: Archive = (gguf.clone(), "0".repeat(64), 17);
         let pack = llm_pack("tiny", "llm", "tiny.gguf", &archive);
         let cancel = AtomicBool::new(false);
-        let err = store.install_llm(&pack, &opts(&cancel), &mut |_| {}).unwrap_err();
+        let err = store
+            .install_llm(&pack, &opts(&cancel), &mut |_| {})
+            .unwrap_err();
         assert_eq!(err.code(), "checksum");
         assert!(!store.is_llm_installed("tiny") && !store.llm_dir("tiny").exists());
     }
@@ -1138,9 +1471,14 @@ mod tests {
         let dir = temp_dir();
         let store = ModelStore::new(dir.join("models"));
         let archive = dictionary_archive(&dir);
-        let pack = Dictionary { sha256: "0".repeat(64), ..dictionary(&archive) };
+        let pack = Dictionary {
+            sha256: "0".repeat(64),
+            ..dictionary(&archive)
+        };
         let cancel = AtomicBool::new(false);
-        let err = store.install_dictionary(&pack, &opts(&cancel), &mut |_| {}).unwrap_err();
+        let err = store
+            .install_dictionary(&pack, &opts(&cancel), &mut |_| {})
+            .unwrap_err();
         assert!(matches!(err, ModelError::Checksum { .. }), "{err:?}");
         assert!(!store.is_dictionary_installed("de-en") && !store.dictionary_dir("de-en").exists());
     }

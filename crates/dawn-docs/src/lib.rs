@@ -28,9 +28,11 @@ use std::fmt;
 use std::path::{Path, PathBuf};
 
 pub use layout::{style_from_key, Header, SpanStyle};
-pub use session::{Fingerprint, FingerprintStatus, SegmentInfo, Session};
-pub use ooxml::{plan, plan_all, rewrite, scan, split_markers, split_proportionally, Planned, Unit};
+pub use ooxml::{
+    plan, plan_all, rewrite, scan, split_markers, split_proportionally, Planned, Unit,
+};
 pub use protect::is_translatable;
+pub use session::{Fingerprint, FingerprintStatus, SegmentInfo, Session};
 
 /// Larger files are refused: they are read into memory.
 pub const MAX_FILE_BYTES: u64 = 100_000_000;
@@ -108,7 +110,12 @@ impl fmt::Display for DocError {
             Self::Encrypted => write!(f, "the file is password protected"),
             Self::Corrupt(why) => write!(f, "the file is damaged or not a valid document: {why}"),
             Self::Scanned => write!(f, "the PDF has no text layer (it looks like a scan)"),
-            Self::TooLarge(size) => write!(f, "the file is too large ({} MB; the limit is {} MB)", size / 1_000_000, MAX_FILE_BYTES / 1_000_000),
+            Self::TooLarge(size) => write!(
+                f,
+                "the file is too large ({} MB; the limit is {} MB)",
+                size / 1_000_000,
+                MAX_FILE_BYTES / 1_000_000
+            ),
             Self::Cancelled => write!(f, "cancelled"),
             Self::Io(err) => write!(f, "file error: {err}"),
             Self::Translate(why) => write!(f, "{why}"),
@@ -173,7 +180,13 @@ pub(crate) trait Writer: Send + Sync {
 }
 
 fn check_input(path: &Path) -> Result<Kind, DocError> {
-    let kind = Kind::from_path(path).ok_or_else(|| DocError::Unsupported(path.extension().map(|e| e.to_string_lossy().into_owned()).unwrap_or_default()))?;
+    let kind = Kind::from_path(path).ok_or_else(|| {
+        DocError::Unsupported(
+            path.extension()
+                .map(|e| e.to_string_lossy().into_owned())
+                .unwrap_or_default(),
+        )
+    })?;
     let size = std::fs::metadata(path)?.len();
     if size > MAX_FILE_BYTES {
         return Err(DocError::TooLarge(size));
@@ -210,7 +223,11 @@ const BATCH_CHARS: usize = 4000;
 
 /// Translate `units` (repeated texts once, in batches), returning one translation per unit and the number of
 /// distinct texts that went to the translator.
-pub(crate) fn translate_texts(units: &[String], translator: &mut dyn Translator, progress: &mut dyn FnMut(Progress)) -> Result<(Vec<String>, usize), DocError> {
+pub(crate) fn translate_texts(
+    units: &[String],
+    translator: &mut dyn Translator,
+    progress: &mut dyn FnMut(Progress),
+) -> Result<(Vec<String>, usize), DocError> {
     // Distinct texts, in order of first appearance.
     let mut index_of: HashMap<&str, usize> = HashMap::new();
     let mut distinct: Vec<&str> = Vec::new();
@@ -234,14 +251,19 @@ pub(crate) fn translate_texts(units: &[String], translator: &mut dyn Translator,
         }
         let mut end = start;
         let mut chars = 0;
-        while end < total && end - start < BATCH_UNITS && (end == start || chars + distinct[end].len() <= BATCH_CHARS) {
+        while end < total
+            && end - start < BATCH_UNITS
+            && (end == start || chars + distinct[end].len() <= BATCH_CHARS)
+        {
             chars += distinct[end].len();
             end += 1;
         }
         let batch: Vec<String> = distinct[start..end].iter().map(|s| s.to_string()).collect();
         let out = translator.translate(&batch)?;
         if out.len() != batch.len() {
-            return Err(DocError::Translate("the translator returned a different number of texts".into()));
+            return Err(DocError::Translate(
+                "the translator returned a different number of texts".into(),
+            ));
         }
         translated.extend(out);
         start = end;
@@ -251,7 +273,10 @@ pub(crate) fn translate_texts(units: &[String], translator: &mut dyn Translator,
         return Err(DocError::Cancelled);
     }
 
-    let per_unit: Vec<String> = unit_to_distinct.iter().map(|&i| translated[i].clone()).collect();
+    let per_unit: Vec<String> = unit_to_distinct
+        .iter()
+        .map(|&i| translated[i].clone())
+        .collect();
     Ok((per_unit, total))
 }
 
@@ -260,7 +285,12 @@ pub(crate) fn translate_texts(units: &[String], translator: &mut dyn Translator,
 /// Repeated texts are translated once. `progress` is called after every batch. The output is
 /// written next to its final name and renamed when complete, so a cancelled or failed job leaves no
 /// partial file.
-pub fn translate_document(input: &Path, output: &Path, translator: &mut dyn Translator, progress: &mut dyn FnMut(Progress)) -> Result<Report, DocError> {
+pub fn translate_document(
+    input: &Path,
+    output: &Path,
+    translator: &mut dyn Translator,
+    progress: &mut dyn FnMut(Progress),
+) -> Result<Report, DocError> {
     let kind = check_input(input)?;
     let loaded = load(input, kind)?;
 
@@ -281,20 +311,35 @@ pub fn translate_document(input: &Path, output: &Path, translator: &mut dyn Tran
 
     let mut skipped = loaded.skipped;
     skipped.extend(notes);
-    Ok(Report { kind, units: loaded.units.len(), translated: total, parts: loaded.parts, skipped })
+    Ok(Report {
+        kind,
+        units: loaded.units.len(),
+        translated: total,
+        parts: loaded.parts,
+        skipped,
+    })
 }
 
 fn temp_path(output: &Path) -> PathBuf {
-    let mut name = output.file_name().map(|n| n.to_os_string()).unwrap_or_default();
+    let mut name = output
+        .file_name()
+        .map(|n| n.to_os_string())
+        .unwrap_or_default();
     name.push(".part");
     output.with_file_name(name)
 }
 
 /// `report (DE).docx` next to the original, numbered if it exists: the original is never overwritten.
 pub fn default_output_path(input: &Path, target_label: &str, dir: Option<&Path>) -> PathBuf {
-    let stem = input.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_else(|| "document".into());
+    let stem = input
+        .file_stem()
+        .map(|s| s.to_string_lossy().into_owned())
+        .unwrap_or_else(|| "document".into());
     let ext = Kind::from_path(input).map_or("txt", Kind::output_extension);
-    let dir = dir.map(Path::to_path_buf).or_else(|| input.parent().map(Path::to_path_buf)).unwrap_or_default();
+    let dir = dir
+        .map(Path::to_path_buf)
+        .or_else(|| input.parent().map(Path::to_path_buf))
+        .unwrap_or_default();
     let label = target_label.to_uppercase();
     let first = dir.join(format!("{stem} ({label}).{ext}"));
     if !first.exists() && first != input {
@@ -316,7 +361,11 @@ pub(crate) mod testutil {
     pub fn temp_dir(name: &str) -> PathBuf {
         use std::sync::atomic::{AtomicU64, Ordering};
         static N: AtomicU64 = AtomicU64::new(0);
-        let dir = std::env::temp_dir().join(format!("dawn-docs-{name}-{}-{}", std::process::id(), N.fetch_add(1, Ordering::SeqCst)));
+        let dir = std::env::temp_dir().join(format!(
+            "dawn-docs-{name}-{}-{}",
+            std::process::id(),
+            N.fetch_add(1, Ordering::SeqCst)
+        ));
         std::fs::create_dir_all(&dir).unwrap();
         dir
     }
@@ -357,7 +406,10 @@ mod tests {
     #[test]
     fn file_types_map_to_kinds_and_pdf_becomes_docx() {
         assert_eq!(Kind::from_path(Path::new("a.DOCX")), Some(Kind::Docx));
-        assert_eq!(Kind::from_path(Path::new("a.markdown")), Some(Kind::Markdown));
+        assert_eq!(
+            Kind::from_path(Path::new("a.markdown")),
+            Some(Kind::Markdown)
+        );
         assert_eq!(Kind::from_path(Path::new("a.exe")), None);
         assert_eq!(Kind::Pdf.output_extension(), "docx");
     }
@@ -367,7 +419,8 @@ mod tests {
         let dir = temp_dir("refuse");
         let exe = dir.join("a.exe");
         std::fs::write(&exe, b"x").unwrap();
-        let err = translate_document(&exe, &dir.join("out.exe"), &mut Tag("de"), &mut |_| {}).unwrap_err();
+        let err = translate_document(&exe, &dir.join("out.exe"), &mut Tag("de"), &mut |_| {})
+            .unwrap_err();
         assert_eq!(err.code(), "unsupported");
     }
 
@@ -379,9 +432,17 @@ mod tests {
         let first = default_output_path(&input, "de", None);
         assert_eq!(first.file_name().unwrap(), "report (DE).docx");
         std::fs::write(&first, b"x").unwrap();
-        assert_eq!(default_output_path(&input, "de", None).file_name().unwrap(), "report (DE) 2.docx");
+        assert_eq!(
+            default_output_path(&input, "de", None).file_name().unwrap(),
+            "report (DE) 2.docx"
+        );
         let pdf = dir.join("paper.pdf");
-        assert_eq!(default_output_path(&pdf, "fr", Some(&dir)).file_name().unwrap(), "paper (FR).docx");
+        assert_eq!(
+            default_output_path(&pdf, "fr", Some(&dir))
+                .file_name()
+                .unwrap(),
+            "paper (FR).docx"
+        );
     }
 
     struct Counting {
@@ -403,24 +464,36 @@ mod tests {
         let dir = temp_dir("dedupe");
         let input = dir.join("a.txt");
         std::fs::write(&input, "Hello\n\nHello\n\nWorld\n").unwrap();
-        let mut tr = Counting { calls: Vec::new(), cancel_after: None };
+        let mut tr = Counting {
+            calls: Vec::new(),
+            cancel_after: None,
+        };
         let mut seen = Vec::new();
-        let report = translate_document(&input, &dir.join("b.txt"), &mut tr, &mut |p| seen.push(p)).unwrap();
+        let report =
+            translate_document(&input, &dir.join("b.txt"), &mut tr, &mut |p| seen.push(p)).unwrap();
         assert_eq!(report.units, 3);
         assert_eq!(report.translated, 2);
         assert_eq!(tr.calls.concat(), vec!["Hello", "World"]);
         assert_eq!(seen.first(), Some(&Progress { done: 0, total: 2 }));
         assert_eq!(seen.last(), Some(&Progress { done: 2, total: 2 }));
-        assert_eq!(std::fs::read_to_string(dir.join("b.txt")).unwrap(), "HELLO\n\nHELLO\n\nWORLD\n");
+        assert_eq!(
+            std::fs::read_to_string(dir.join("b.txt")).unwrap(),
+            "HELLO\n\nHELLO\n\nWORLD\n"
+        );
     }
 
     #[test]
     fn a_cancelled_job_leaves_no_output_and_no_partial_file() {
         let dir = temp_dir("cancel");
         let input = dir.join("a.txt");
-        let text: String = (0..60).map(|i| format!("Paragraph number {i} has some words.\n\n")).collect();
+        let text: String = (0..60)
+            .map(|i| format!("Paragraph number {i} has some words.\n\n"))
+            .collect();
         std::fs::write(&input, text).unwrap();
-        let mut tr = Counting { calls: Vec::new(), cancel_after: Some(1) };
+        let mut tr = Counting {
+            calls: Vec::new(),
+            cancel_after: Some(1),
+        };
         let err = translate_document(&input, &dir.join("b.txt"), &mut tr, &mut |_| {}).unwrap_err();
         assert_eq!(err.code(), "cancelled");
         assert!(!dir.join("b.txt").exists());

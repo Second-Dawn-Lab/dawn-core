@@ -12,6 +12,7 @@ pub mod client;
 pub mod diff;
 pub mod endpoint;
 pub mod error;
+pub mod meaning;
 pub mod memory;
 pub mod prompts;
 pub mod service;

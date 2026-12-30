@@ -79,7 +79,13 @@ pub struct Config {
 
 impl Config {
     pub fn off() -> Self {
-        Self { choice: Choice::Off, builtin: None, builtin_ram: 0, ollama_endpoint: OLLAMA_DEFAULT.into(), ollama_model: String::new() }
+        Self {
+            choice: Choice::Off,
+            builtin: None,
+            builtin_ram: 0,
+            ollama_endpoint: OLLAMA_DEFAULT.into(),
+            ollama_model: String::new(),
+        }
     }
 }
 
@@ -104,16 +110,24 @@ pub fn select_backend(choice: Choice, ollama_model: &str, avail: &Availability) 
     match choice {
         Choice::Off => Selected::Off,
         Choice::Builtin if avail.builtin_installed => Selected::BuiltIn,
-        Choice::Builtin => Selected::Unavailable("download the Quality mode runtime and a model first".into()),
+        Choice::Builtin => {
+            Selected::Unavailable("download the Quality mode runtime and a model first".into())
+        }
         Choice::Ollama => match &avail.ollama_models {
             None => Selected::Unavailable("Ollama is not running on this computer".into()),
-            Some(models) if models.is_empty() => Selected::Unavailable("Ollama has no models installed".into()),
+            Some(models) if models.is_empty() => {
+                Selected::Unavailable("Ollama has no models installed".into())
+            }
             Some(models) if ollama_model.is_empty() => {
                 let _ = models;
                 Selected::Unavailable("choose one of your Ollama models".into())
             }
-            Some(models) if models.iter().any(|m| m == ollama_model) => Selected::Ollama { model: ollama_model.to_string() },
-            Some(_) => Selected::Unavailable(format!("the Ollama model \"{ollama_model}\" is not installed")),
+            Some(models) if models.iter().any(|m| m == ollama_model) => Selected::Ollama {
+                model: ollama_model.to_string(),
+            },
+            Some(_) => Selected::Unavailable(format!(
+                "the Ollama model \"{ollama_model}\" is not installed"
+            )),
         },
     }
 }
@@ -152,7 +166,12 @@ impl Llm {
 
     /// A model host with its own way to start a backend (tests use a fake one that counts loads).
     pub fn with_starter(starter: Starter) -> Self {
-        Self { state: Mutex::new(State::default()), starter, loading: AtomicBool::new(false), observer: Mutex::new(None) }
+        Self {
+            state: Mutex::new(State::default()),
+            starter,
+            loading: AtomicBool::new(false),
+            observer: Mutex::new(None),
+        }
     }
 
     /// Be told (from any thread) when the loading state changes.
@@ -161,7 +180,11 @@ impl Llm {
     }
 
     fn changed(&self) {
-        let observer = self.observer.lock().unwrap_or_else(|e| e.into_inner()).clone();
+        let observer = self
+            .observer
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone();
         if let Some(observer) = observer {
             observer();
         }
@@ -175,7 +198,12 @@ impl Llm {
     fn key(cfg: &Config) -> String {
         match cfg.choice {
             Choice::Off => "off".into(),
-            Choice::Builtin => format!("builtin:{:?}", cfg.builtin.as_ref().map(|s| (&s.model, s.threads, s.context))),
+            Choice::Builtin => format!(
+                "builtin:{:?}",
+                cfg.builtin
+                    .as_ref()
+                    .map(|s| (&s.model, s.threads, s.context))
+            ),
             Choice::Ollama => format!("ollama:{}:{}", cfg.ollama_endpoint, cfg.ollama_model),
         }
     }
@@ -184,22 +212,33 @@ impl Llm {
         match cfg.choice {
             Choice::Off => Err(LlmError::Unavailable("Quality mode is off".into())),
             Choice::Builtin => {
-                let spec = cfg.builtin.as_ref().ok_or_else(|| LlmError::Unavailable("the runtime or the model is not installed".into()))?;
+                let spec = cfg.builtin.as_ref().ok_or_else(|| {
+                    LlmError::Unavailable("the runtime or the model is not installed".into())
+                })?;
                 if let Some(info) = system_memory() {
-                    if let MemoryVerdict::TooLittleFree { need, free } = check_memory(cfg.builtin_ram, info) {
+                    if let MemoryVerdict::TooLittleFree { need, free } =
+                        check_memory(cfg.builtin_ram, info)
+                    {
                         return Err(LlmError::LowMemory { need, free });
                     }
                 }
                 let sidecar = Sidecar::start(spec, LOAD_TIMEOUT)?;
                 let client = sidecar.client.clone();
-                Ok(Box::new(BuiltIn { _sidecar: sidecar, client }))
+                Ok(Box::new(BuiltIn {
+                    _sidecar: sidecar,
+                    client,
+                }))
             }
             Choice::Ollama => {
                 if cfg.ollama_model.is_empty() {
-                    return Err(LlmError::Unavailable("choose one of your Ollama models".into()));
+                    return Err(LlmError::Unavailable(
+                        "choose one of your Ollama models".into(),
+                    ));
                 }
                 let endpoint = Endpoint::parse(&cfg.ollama_endpoint)?;
-                Ok(Box::new(OllamaBackend { client: Client::new(endpoint, cfg.ollama_model.clone()) }))
+                Ok(Box::new(OllamaBackend {
+                    client: Client::new(endpoint, cfg.ollama_model.clone()),
+                }))
             }
         }
     }
@@ -230,7 +269,11 @@ impl Llm {
             }
         }
         state.last_used = Some(Instant::now());
-        let result = state.loaded.as_ref().map(|(_, b)| b.complete(prompt, cancel)).unwrap_or(Err(LlmError::Cancelled));
+        let result = state
+            .loaded
+            .as_ref()
+            .map(|(_, b)| b.complete(prompt, cancel))
+            .unwrap_or(Err(LlmError::Cancelled));
         state.last_used = Some(Instant::now());
         // A server that stopped answering is dropped so the next request starts a fresh one.
         if matches!(result, Err(LlmError::Server(_))) {
@@ -240,7 +283,10 @@ impl Llm {
     }
 
     pub fn is_loaded(&self) -> bool {
-        self.state.try_lock().map(|s| s.loaded.is_some()).unwrap_or(true)
+        self.state
+            .try_lock()
+            .map(|s| s.loaded.is_some())
+            .unwrap_or(true)
     }
 
     /// Free the model now (the app quits, Quality mode is switched off, or the user clicked "Unload").
@@ -254,8 +300,13 @@ impl Llm {
 
     /// Free the model when it has not been used for `idle`. Does nothing while a request runs. Returns true if it unloaded.
     pub fn unload_if_idle(&self, idle: Duration, now: Instant) -> bool {
-        let Ok(mut state) = self.state.try_lock() else { return false };
-        let expired = state.loaded.is_some() && state.last_used.is_some_and(|t| now.saturating_duration_since(t) >= idle);
+        let Ok(mut state) = self.state.try_lock() else {
+            return false;
+        };
+        let expired = state.loaded.is_some()
+            && state
+                .last_used
+                .is_some_and(|t| now.saturating_duration_since(t) >= idle);
         if expired {
             state.loaded = None;
             state.last_used = None;
@@ -271,48 +322,100 @@ mod tests {
     use super::*;
 
     fn avail(builtin: bool, ollama: Option<&[&str]>) -> Availability {
-        Availability { builtin_installed: builtin, ollama_models: ollama.map(|m| m.iter().map(|s| s.to_string()).collect()) }
+        Availability {
+            builtin_installed: builtin,
+            ollama_models: ollama.map(|m| m.iter().map(|s| s.to_string()).collect()),
+        }
     }
 
     #[test]
     fn off_is_off_whatever_is_installed() {
-        assert_eq!(select_backend(Choice::Off, "", &avail(true, Some(&["a"]))), Selected::Off);
+        assert_eq!(
+            select_backend(Choice::Off, "", &avail(true, Some(&["a"]))),
+            Selected::Off
+        );
     }
 
     #[test]
     fn the_built_in_backend_needs_its_packs() {
-        assert_eq!(select_backend(Choice::Builtin, "", &avail(true, None)), Selected::BuiltIn);
-        assert!(matches!(select_backend(Choice::Builtin, "", &avail(false, Some(&["a"]))), Selected::Unavailable(_)));
+        assert_eq!(
+            select_backend(Choice::Builtin, "", &avail(true, None)),
+            Selected::BuiltIn
+        );
+        assert!(matches!(
+            select_backend(Choice::Builtin, "", &avail(false, Some(&["a"]))),
+            Selected::Unavailable(_)
+        ));
     }
 
     #[test]
     fn ollama_needs_a_running_server_and_an_installed_model() {
-        assert_eq!(select_backend(Choice::Ollama, "qwen3:4b", &avail(false, Some(&["qwen3:4b", "x"]))), Selected::Ollama { model: "qwen3:4b".into() });
-        for (model, a) in [("qwen3:4b", avail(true, None)), ("qwen3:4b", avail(true, Some(&[]))), ("", avail(true, Some(&["x"]))), ("gone", avail(true, Some(&["x"])))] {
-            assert!(matches!(select_backend(Choice::Ollama, model, &a), Selected::Unavailable(_)), "{model:?}");
+        assert_eq!(
+            select_backend(
+                Choice::Ollama,
+                "qwen3:4b",
+                &avail(false, Some(&["qwen3:4b", "x"]))
+            ),
+            Selected::Ollama {
+                model: "qwen3:4b".into()
+            }
+        );
+        for (model, a) in [
+            ("qwen3:4b", avail(true, None)),
+            ("qwen3:4b", avail(true, Some(&[]))),
+            ("", avail(true, Some(&["x"]))),
+            ("gone", avail(true, Some(&["x"]))),
+        ] {
+            assert!(
+                matches!(
+                    select_backend(Choice::Ollama, model, &a),
+                    Selected::Unavailable(_)
+                ),
+                "{model:?}"
+            );
         }
     }
 
     #[test]
     fn choosing_ollama_does_not_fall_back_to_the_built_in_model() {
-        assert!(matches!(select_backend(Choice::Ollama, "x", &avail(true, None)), Selected::Unavailable(_)));
+        assert!(matches!(
+            select_backend(Choice::Ollama, "x", &avail(true, None)),
+            Selected::Unavailable(_)
+        ));
     }
 
     #[test]
     fn nothing_is_loaded_until_a_request_and_off_never_loads() {
         let llm = Llm::new();
         assert!(!llm.is_loaded());
-        let prompt = Prompt { user: "x".into(), max_tokens: 8 };
-        assert!(matches!(llm.complete(&Config::off(), &prompt, &AtomicBool::new(false)), Err(LlmError::Unavailable(_))));
+        let prompt = Prompt {
+            user: "x".into(),
+            max_tokens: 8,
+        };
+        assert!(matches!(
+            llm.complete(&Config::off(), &prompt, &AtomicBool::new(false)),
+            Err(LlmError::Unavailable(_))
+        ));
         assert!(!llm.is_loaded());
     }
 
     #[test]
     fn a_remote_ollama_address_is_refused() {
-        let cfg = Config { choice: Choice::Ollama, ollama_endpoint: "192.168.1.9:11434".into(), ollama_model: "m".into(), ..Config::off() };
+        let cfg = Config {
+            choice: Choice::Ollama,
+            ollama_endpoint: "192.168.1.9:11434".into(),
+            ollama_model: "m".into(),
+            ..Config::off()
+        };
         let llm = Llm::new();
-        let prompt = Prompt { user: "x".into(), max_tokens: 8 };
-        assert!(matches!(llm.complete(&cfg, &prompt, &AtomicBool::new(false)), Err(LlmError::NotLocal(_))));
+        let prompt = Prompt {
+            user: "x".into(),
+            max_tokens: 8,
+        };
+        assert!(matches!(
+            llm.complete(&cfg, &prompt, &AtomicBool::new(false)),
+            Err(LlmError::NotLocal(_))
+        ));
     }
 
     struct Fake;
@@ -334,11 +437,17 @@ mod tests {
             s.loaded = Some(("k".into(), Box::new(Fake)));
             s.last_used = Some(t0);
         }
-        assert!(!llm.unload_if_idle(Duration::from_secs(300), t0 + Duration::from_secs(120)), "used two minutes ago");
+        assert!(
+            !llm.unload_if_idle(Duration::from_secs(300), t0 + Duration::from_secs(120)),
+            "used two minutes ago"
+        );
         assert!(llm.is_loaded());
         assert!(llm.unload_if_idle(Duration::from_secs(300), t0 + Duration::from_secs(301)));
         assert!(!llm.is_loaded());
-        assert!(!llm.unload_if_idle(Duration::from_secs(300), t0 + Duration::from_secs(900)), "nothing left to unload");
+        assert!(
+            !llm.unload_if_idle(Duration::from_secs(300), t0 + Duration::from_secs(900)),
+            "nothing left to unload"
+        );
     }
 
     /// A backend that counts how often it was started.
@@ -351,7 +460,16 @@ mod tests {
     }
 
     fn builtin_cfg() -> Config {
-        Config { choice: Choice::Builtin, builtin: Some(SidecarSpec { exe: "e".into(), model: "m".into(), threads: 0, context: 1 }), ..Config::off() }
+        Config {
+            choice: Choice::Builtin,
+            builtin: Some(SidecarSpec {
+                exe: "e".into(),
+                model: "m".into(),
+                threads: 0,
+                context: 1,
+            }),
+            ..Config::off()
+        }
     }
 
     #[test]
@@ -359,13 +477,24 @@ mod tests {
         let starts = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
         let llm = counting(&starts);
         let (cfg, cancel) = (builtin_cfg(), AtomicBool::new(false));
-        let prompt = Prompt { user: "x".into(), max_tokens: 8 };
+        let prompt = Prompt {
+            user: "x".into(),
+            max_tokens: 8,
+        };
         assert_eq!(llm.complete(&cfg, &prompt, &cancel).unwrap(), "ok");
         assert_eq!(llm.complete(&cfg, &prompt, &cancel).unwrap(), "ok");
-        assert_eq!(starts.load(Ordering::SeqCst), 1, "the loaded model is reused");
+        assert_eq!(
+            starts.load(Ordering::SeqCst),
+            1,
+            "the loaded model is reused"
+        );
         assert!(llm.unload_if_idle(Duration::ZERO, Instant::now() + Duration::from_secs(1)));
         assert!(!llm.is_loaded());
-        assert_eq!(llm.complete(&cfg, &prompt, &cancel).unwrap(), "ok", "unload, then the next request reloads");
+        assert_eq!(
+            llm.complete(&cfg, &prompt, &cancel).unwrap(),
+            "ok",
+            "unload, then the next request reloads"
+        );
         assert!(llm.is_loaded());
         assert_eq!(starts.load(Ordering::SeqCst), 2);
         assert!(!llm.is_loading());
@@ -383,8 +512,14 @@ mod tests {
             }
         }));
         let (cfg, cancel) = (builtin_cfg(), AtomicBool::new(false));
-        let prompt = Prompt { user: "x".into(), max_tokens: 8 };
-        assert!(matches!(llm.complete(&cfg, &prompt, &cancel), Err(LlmError::LowMemory { .. })));
+        let prompt = Prompt {
+            user: "x".into(),
+            max_tokens: 8,
+        };
+        assert!(matches!(
+            llm.complete(&cfg, &prompt, &cancel),
+            Err(LlmError::LowMemory { .. })
+        ));
         assert!(!llm.is_loaded() && !llm.is_loading());
         assert_eq!(llm.complete(&cfg, &prompt, &cancel).unwrap(), "ok");
     }
@@ -410,8 +545,14 @@ mod tests {
             }
         }));
         let (cfg, cancel) = (builtin_cfg(), AtomicBool::new(false));
-        let prompt = Prompt { user: "x".into(), max_tokens: 8 };
-        assert!(matches!(llm.complete(&cfg, &prompt, &cancel), Err(LlmError::Server(_))));
+        let prompt = Prompt {
+            user: "x".into(),
+            max_tokens: 8,
+        };
+        assert!(matches!(
+            llm.complete(&cfg, &prompt, &cancel),
+            Err(LlmError::Server(_))
+        ));
         assert_eq!(llm.complete(&cfg, &prompt, &cancel).unwrap(), "ok");
         assert_eq!(starts.load(Ordering::SeqCst), 2);
     }

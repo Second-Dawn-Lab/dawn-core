@@ -111,6 +111,15 @@ const COMMON_WORDS: &[(&str, &[&str])] = &[
     ("buongiorno", &["it"]),
     ("obrigado", &["pt"]),
     ("olá", &["pt"]),
+    ("привіт", &["uk"]),
+    ("вітаю", &["uk"]),
+    ("дякую", &["uk"]),
+    ("ласка", &["uk"]),
+    ("добридень", &["uk"]),
+    ("привет", &["ru"]),
+    ("спасибо", &["ru"]),
+    ("пожалуйста", &["ru"]),
+    ("здравствуйте", &["ru"]),
     ("merhaba", &["tr"]),
     ("teşekkürler", &["tr"]),
     ("dank", &["nl"]),
@@ -128,9 +137,14 @@ pub fn is_short(text: &str) -> bool {
 /// Language of a short text from the common-word list, among the allowed codes.
 fn from_common_words(text: &str, allowed: &[String]) -> Option<String> {
     let mut votes: Vec<(String, usize)> = Vec::new();
-    for word in text.split(|c: char| !c.is_alphabetic()).filter(|w| !w.is_empty()) {
+    for word in text
+        .split(|c: char| !c.is_alphabetic())
+        .filter(|w| !w.is_empty())
+    {
         let word = word.to_lowercase();
-        let Some((_, langs)) = COMMON_WORDS.iter().find(|(w, _)| *w == word) else { continue };
+        let Some((_, langs)) = COMMON_WORDS.iter().find(|(w, _)| *w == word) else {
+            continue;
+        };
         if let Some(lang) = langs.iter().find(|l| allowed.iter().any(|a| a == **l)) {
             match votes.iter_mut().find(|(l, _)| l == lang) {
                 Some(v) => v.1 += 1,
@@ -150,7 +164,16 @@ fn from_common_words(text: &str, allowed: &[String]) -> Option<String> {
 /// that carry no language but disturb the letter statistics, so everything that is not a letter,
 /// an apostrophe or a hyphen becomes a space, and runs of whitespace (line breaks too) collapse.
 fn clean_for_detection(text: &str) -> String {
-    let spaced: String = text.chars().map(|c| if c.is_alphabetic() || matches!(c, '\'' | '\u{2019}' | '-') { c } else { ' ' }).collect();
+    let spaced: String = text
+        .chars()
+        .map(|c| {
+            if c.is_alphabetic() || matches!(c, '\'' | '\u{2019}' | '-') {
+                c
+            } else {
+                ' '
+            }
+        })
+        .collect();
     spaced.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
@@ -158,13 +181,63 @@ fn clean_for_detection(text: &str) -> String {
 /// mistakes plain English such as "Free software under the MIT license." for German, but any text
 /// with "the" and "under" is English. Words that exist in several languages are left out.
 const STOP_WORDS: &[(&str, &[&str])] = &[
-    ("en", &["the", "and", "of", "to", "is", "are", "you", "your", "this", "that", "with", "for", "under", "what", "how", "from", "have", "not", "can", "will", "never", "was", "were", "our"]),
-    ("de", &["der", "die", "das", "und", "ist", "nicht", "ein", "eine", "ich", "wir", "mit", "für", "auf", "zu", "den", "dem", "sie", "auch", "nur", "wie"]),
-    ("fr", &["le", "la", "les", "des", "est", "une", "pas", "pour", "vous", "nous", "dans", "avec", "sur", "je", "mais"]),
-    ("es", &["el", "los", "las", "una", "es", "por", "para", "con", "del", "está", "pero", "como", "yo"]),
-    ("it", &["il", "che", "non", "per", "sono", "della", "gli", "questo", "ma", "anche"]),
+    (
+        "en",
+        &[
+            "the", "and", "of", "to", "is", "are", "you", "your", "this", "that", "with", "for",
+            "under", "what", "how", "from", "have", "not", "can", "will", "never", "was", "were",
+            "our",
+        ],
+    ),
+    (
+        "de",
+        &[
+            "der", "die", "das", "und", "ist", "nicht", "ein", "eine", "ich", "wir", "mit", "für",
+            "auf", "zu", "den", "dem", "sie", "auch", "nur", "wie",
+        ],
+    ),
+    (
+        "fr",
+        &[
+            "le", "la", "les", "des", "est", "une", "pas", "pour", "vous", "nous", "dans", "avec",
+            "sur", "je", "mais",
+        ],
+    ),
+    (
+        "es",
+        &[
+            "el", "los", "las", "una", "es", "por", "para", "con", "del", "está", "pero", "como",
+            "yo",
+        ],
+    ),
+    (
+        "it",
+        &[
+            "il", "che", "non", "per", "sono", "della", "gli", "questo", "ma", "anche",
+        ],
+    ),
     ("pt", &["os", "uma", "não", "você", "está", "mais", "são"]),
-    ("nl", &["het", "een", "niet", "van", "ik", "je", "zijn", "voor", "maar"]),
+    // Ukrainian and Russian share most letters; these words (and the letters і ї є ґ against ы э ъ ё) tell them apart.
+    (
+        "uk",
+        &[
+            "і", "та", "що", "це", "як", "він", "вона", "вони", "також", "тому", "вже", "дуже", "щоб", "мені", "тобі",
+            "був", "була", "було", "були", "є", "який", "яка", "які",
+        ],
+    ),
+    (
+        "ru",
+        &[
+            "и", "что", "это", "как", "он", "она", "они", "также", "поэтому", "уже", "очень", "чтобы", "мне", "тебе",
+            "был", "была", "были", "есть", "какой", "какая", "какие",
+        ],
+    ),
+    (
+        "nl",
+        &[
+            "het", "een", "niet", "van", "ik", "je", "zijn", "voor", "maar",
+        ],
+    ),
 ];
 
 /// The language of `allowed` whose function words occur most, if one clearly leads.
@@ -174,7 +247,10 @@ fn from_stop_words(text: &str, allowed: &[String]) -> Option<String> {
         if !allowed.iter().any(|a| a == code) {
             continue;
         }
-        let n = text.split_whitespace().filter(|w| words.contains(&w.to_lowercase().as_str())).count();
+        let n = text
+            .split_whitespace()
+            .filter(|w| words.contains(&w.to_lowercase().as_str()))
+            .count();
         votes.push((code, n));
     }
     votes.sort_by_key(|v| std::cmp::Reverse(v.1));
@@ -190,9 +266,14 @@ fn restricted_guess(text: &str, allowed: &[String]) -> Option<String> {
     if let Some(code) = from_stop_words(text, allowed) {
         return Some(code);
     }
-    let langs: Vec<Lang> = allowed.iter().filter_map(|c| LANGS.iter().find(|(k, _)| k == c).map(|(_, l)| *l)).collect();
+    let langs: Vec<Lang> = allowed
+        .iter()
+        .filter_map(|c| LANGS.iter().find(|(k, _)| k == c).map(|(_, l)| *l))
+        .collect();
     let info = Detector::with_allowlist(langs).detect(text)?;
-    let trusted = info.is_reliable() || info.confidence() >= SHORT_MIN_CONFIDENCE || info.script() != whatlang::Script::Latin;
+    let trusted = info.is_reliable()
+        || info.confidence() >= SHORT_MIN_CONFIDENCE
+        || info.script() != whatlang::Script::Latin;
     if trusted {
         code_of(info.lang()).map(str::to_string)
     } else {
@@ -226,7 +307,9 @@ pub fn detect_in_context(text: &str, active: &[String], last: Option<&str>) -> D
     }
     if !is_short(text) {
         return match detect_language(text) {
-            Detection::Unsure => restricted_guess(text, &allowed).map_or(Detection::Unsure, Detection::Language),
+            Detection::Unsure => {
+                restricted_guess(text, &allowed).map_or(Detection::Unsure, Detection::Language)
+            }
             found => found,
         };
     }
@@ -236,10 +319,15 @@ pub fn detect_in_context(text: &str, active: &[String], last: Option<&str>) -> D
     if let Some(code) = from_common_words(text, &allowed) {
         return Detection::Language(code);
     }
-    let langs: Vec<Lang> = allowed.iter().filter_map(|c| LANGS.iter().find(|(k, _)| k == c).map(|(_, l)| *l)).collect();
+    let langs: Vec<Lang> = allowed
+        .iter()
+        .filter_map(|c| LANGS.iter().find(|(k, _)| k == c).map(|(_, l)| *l))
+        .collect();
     let info = Detector::with_allowlist(langs).detect(text);
     if let Some(info) = &info {
-        let trusted = info.is_reliable() || info.confidence() >= SHORT_MIN_CONFIDENCE || info.script() != whatlang::Script::Latin;
+        let trusted = info.is_reliable()
+            || info.confidence() >= SHORT_MIN_CONFIDENCE
+            || info.script() != whatlang::Script::Latin;
         if let (true, Some(code)) = (trusted, code_of(info.lang())) {
             return Detection::Language(code.to_string());
         }
@@ -248,7 +336,11 @@ pub fn detect_in_context(text: &str, active: &[String], last: Option<&str>) -> D
     if let Some(last) = last.filter(|l| allowed.iter().any(|a| a == l)) {
         return Detection::Language(last.to_string());
     }
-    Detection::Language(info.and_then(|i| code_of(i.lang())).unwrap_or("en").to_string())
+    Detection::Language(
+        info.and_then(|i| code_of(i.lang()))
+            .unwrap_or("en")
+            .to_string(),
+    )
 }
 
 #[cfg(test)]
@@ -261,16 +353,53 @@ mod tests {
 
     #[test]
     fn detects_without_looking_at_what_is_installed() {
-        assert_eq!(detect_language("Hello, how are you today? I hope everything is fine."), lang("en"));
-        assert_eq!(detect_language("Hallo, wie geht es dir heute? Ich hoffe, alles ist in Ordnung."), lang("de"));
-        assert_eq!(detect_language("Bonjour, comment allez-vous aujourd'hui ? J'espère que tout va bien."), lang("fr"));
-        assert_eq!(detect_language("آپ کا کیا حال ہے؟ مجھے امید ہے کہ سب ٹھیک ہے۔"), lang("ur"));
+        assert_eq!(
+            detect_language("Hello, how are you today? I hope everything is fine."),
+            lang("en")
+        );
+        assert_eq!(
+            detect_language("Hallo, wie geht es dir heute? Ich hoffe, alles ist in Ordnung."),
+            lang("de")
+        );
+        assert_eq!(
+            detect_language("Bonjour, comment allez-vous aujourd'hui ? J'espère que tout va bien."),
+            lang("fr")
+        );
+        assert_eq!(
+            detect_language("آپ کا کیا حال ہے؟ مجھے امید ہے کہ سب ٹھیک ہے۔"),
+            lang("ur")
+        );
+    }
+
+    #[test]
+    fn ukrainian_is_told_from_russian() {
+        let both = active(&["en", "ru", "uk"]);
+        assert_eq!(detect_in_context("Привіт", &both, Some("en")), lang("uk"));
+        assert_eq!(detect_in_context("Привет", &both, Some("en")), lang("ru"));
+        assert_eq!(detect_in_context("Дякую, будь ласка", &both, Some("en")), lang("uk"));
+        assert_eq!(
+            detect_language("Я ніколи не бачив такого гарного міста, як Львів, і це було чудово."),
+            lang("uk")
+        );
+        assert_eq!(
+            detect_language("Я никогда не видел такого красивого города, как Львов, и это было чудесно."),
+            lang("ru")
+        );
+        for (text, want) in [
+            ("Дякую вам за допомогу, це дуже важливо для нас.", "uk"),
+            ("Спасибо вам за помощь, это очень важно для нас.", "ru"),
+            ("Зустріч починається о дев'ятій, будь ласка, не запізнюйтеся.", "uk"),
+            ("Встреча начинается в девять, пожалуйста, не опаздывайте.", "ru"),
+        ] {
+            assert_eq!(detect_in_context(text, &both, Some("en")), lang(want), "{text:?}");
+        }
     }
 
     #[test]
     fn german_is_not_mistaken_for_english() {
         // The bug this guards against: with only English known, German came back as English.
-        let text = "Die Sonne scheint heute, und wir gehen am Nachmittag gemeinsam in den Park spazieren.";
+        let text =
+            "Die Sonne scheint heute, und wir gehen am Nachmittag gemeinsam in den Park spazieren.";
         assert_eq!(detect_language(text), lang("de"));
     }
 
@@ -302,10 +431,20 @@ mod tests {
     fn short_words_use_the_active_languages() {
         let de = active(&["en", "de"]);
         for word in ["Hallo", "Aufgabe", "Danke"] {
-            assert_eq!(detect_in_context(word, &de, Some("en")), lang("de"), "{word}");
+            assert_eq!(
+                detect_in_context(word, &de, Some("en")),
+                lang("de"),
+                "{word}"
+            );
         }
-        assert_eq!(detect_in_context("Merci", &active(&["en", "de", "fr"]), None), lang("fr"));
-        assert_eq!(detect_in_context("hola", &active(&["en", "es", "it"]), None), lang("es"));
+        assert_eq!(
+            detect_in_context("Merci", &active(&["en", "de", "fr"]), None),
+            lang("fr")
+        );
+        assert_eq!(
+            detect_in_context("hola", &active(&["en", "es", "it"]), None),
+            lang("es")
+        );
         assert_eq!(detect_in_context("hello", &de, Some("de")), lang("en"));
     }
 
@@ -313,7 +452,10 @@ mod tests {
     fn a_word_in_an_inactive_language_does_not_win() {
         let found = detect_in_context("Merci", &active(&["en", "de"]), Some("de"));
         assert!(found == lang("de") || found == lang("en"));
-        assert_eq!(detect_in_context("hola", &active(&["en", "de"]), Some("de")), lang("de"));
+        assert_eq!(
+            detect_in_context("hola", &active(&["en", "de"]), Some("de")),
+            lang("de")
+        );
     }
 
     #[test]
@@ -321,21 +463,39 @@ mod tests {
         let set = active(&["en", "de"]);
         assert_eq!(detect_in_context("ok", &set, Some("de")), lang("de"));
         assert_eq!(detect_in_context("ok", &set, Some("en")), lang("en"));
-        assert!(matches!(detect_in_context("ok", &set, Some("fr")), Detection::Language(_)));
+        assert!(matches!(
+            detect_in_context("ok", &set, Some("fr")),
+            Detection::Language(_)
+        ));
     }
 
     #[test]
     fn short_text_is_never_unsure() {
         for text in ["ok", "a", "x1", "OK?!", "Hallo Welt", "Danke schön"] {
-            assert!(matches!(detect_in_context(text, &active(&["en", "de"]), None), Detection::Language(_)), "{text:?}");
+            assert!(
+                matches!(
+                    detect_in_context(text, &active(&["en", "de"]), None),
+                    Detection::Language(_)
+                ),
+                "{text:?}"
+            );
         }
-        assert_eq!(detect_in_context("123 ?!", &active(&["en", "de"]), None), Detection::NoText);
+        assert_eq!(
+            detect_in_context("123 ?!", &active(&["en", "de"]), None),
+            Detection::NoText
+        );
     }
 
     #[test]
     fn other_scripts_are_recognized_among_the_active_languages() {
-        assert_eq!(detect_in_context("شکریہ", &active(&["en", "ur"]), Some("en")), lang("ur"));
-        assert_eq!(detect_in_context("شكرا", &active(&["en", "ar"]), Some("en")), lang("ar"));
+        assert_eq!(
+            detect_in_context("شکریہ", &active(&["en", "ur"]), Some("en")),
+            lang("ur")
+        );
+        assert_eq!(
+            detect_in_context("شكرا", &active(&["en", "ar"]), Some("en")),
+            lang("ar")
+        );
     }
 
     #[test]
@@ -349,8 +509,16 @@ mod tests {
             "Language packs download only what you need",
             "I can't wait to see you again soon",
         ] {
-            assert_eq!(detect_in_context(text, &active(&["en", "de"]), Some("de")), lang("en"), "{text:?}");
-            assert_eq!(detect_in_context(text, &active(&["en"]), None), lang("en"), "{text:?} with only English");
+            assert_eq!(
+                detect_in_context(text, &active(&["en", "de"]), Some("de")),
+                lang("en"),
+                "{text:?}"
+            );
+            assert_eq!(
+                detect_in_context(text, &active(&["en"]), None),
+                lang("en"),
+                "{text:?} with only English"
+            );
         }
     }
 
@@ -358,28 +526,44 @@ mod tests {
     #[test]
     fn an_english_ocr_result_with_noise_is_detected() {
         let ocr = "\u{2022} Your text never leaves\nthis computer. |\n\n  \u{00a9} 2026   -  Free software under\nthe MIT license.  12";
-        assert_eq!(detect_in_context(ocr, &active(&["en", "de"]), Some("de")), lang("en"));
+        assert_eq!(
+            detect_in_context(ocr, &active(&["en", "de"]), Some("de")),
+            lang("en")
+        );
         assert_eq!(detect_in_context(ocr, &[], None), lang("en"));
     }
 
     #[test]
     fn cleaning_keeps_letters_and_drops_symbols_digits_and_line_breaks() {
-        assert_eq!(clean_for_detection("\u{2022} Don't   stop |\n 3 well-known \u{00a9}"), "Don't stop well-known");
+        assert_eq!(
+            clean_for_detection("\u{2022} Don't   stop |\n 3 well-known \u{00a9}"),
+            "Don't stop well-known"
+        );
         assert_eq!(clean_for_detection("123 ?!"), "");
     }
 
     #[test]
     fn german_text_is_still_german_when_only_english_is_installed() {
         let text = "Wir gehen morgen früh zusammen in den Park.";
-        assert_eq!(detect_in_context(text, &active(&["en"]), Some("en")), lang("de"));
+        assert_eq!(
+            detect_in_context(text, &active(&["en"]), Some("en")),
+            lang("de")
+        );
         let ocr = "\u{2022} Die Sonne scheint heute,\nund wir gehen am Nachmittag\ngemeinsam in den Park. |";
-        assert_eq!(detect_in_context(ocr, &active(&["en"]), Some("en")), lang("de"));
+        assert_eq!(
+            detect_in_context(ocr, &active(&["en"]), Some("en")),
+            lang("de")
+        );
     }
 
     #[test]
     fn long_text_keeps_the_full_detection() {
-        let text = "Die Sonne scheint heute, und wir gehen am Nachmittag gemeinsam in den Park spazieren.";
-        assert_eq!(detect_in_context(text, &active(&["en"]), Some("en")), lang("de"));
+        let text =
+            "Die Sonne scheint heute, und wir gehen am Nachmittag gemeinsam in den Park spazieren.";
+        assert_eq!(
+            detect_in_context(text, &active(&["en"]), Some("en")),
+            lang("de")
+        );
         assert!(!is_short(text));
         assert!(is_short("Guten Tag zusammen"));
         assert!(is_short("Aufgabe"));

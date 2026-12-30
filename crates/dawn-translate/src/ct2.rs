@@ -9,13 +9,18 @@ use std::sync::{Arc, Mutex, Weak};
 use std::time::{Duration, Instant};
 
 use anyhow::Result;
-use dawn_models::{Catalog, ModelStore};
 use ct2rs::{Config, TranslationOptions, Translator};
+use dawn_models::{Catalog, ModelStore};
 use sentencepiece::SentencePieceProcessor;
 
-use crate::alternatives::{byte_offset_of_utf16, clean_candidates, dedupe_sentences, first_word_pieces, prefix_piece_count, Alternative, Candidate};
+use crate::alternatives::{
+    byte_offset_of_utf16, clean_candidates, dedupe_sentences, first_word_pieces,
+    prefix_piece_count, Alternative, Candidate,
+};
 use crate::lang_token::LangTokenizer;
-use crate::router::{ModelSpec, Resolver, Router, Runner, TranslateError, TranslateOptions, Translation, Update};
+use crate::router::{
+    ModelSpec, Resolver, Router, Runner, TranslateError, TranslateOptions, Translation, Update,
+};
 use crate::TranslationEngine;
 
 type LoadedModel = Translator<LangTokenizer>;
@@ -32,14 +37,20 @@ pub struct Ct2Options {
 
 impl Default for Ct2Options {
     fn default() -> Self {
-        Self { threads: 0, max_loaded: 4, idle_unload: Duration::from_secs(5 * 60) }
+        Self {
+            threads: 0,
+            max_loaded: 4,
+            idle_unload: Duration::from_secs(5 * 60),
+        }
     }
 }
 
 /// About two thirds of the logical cores, at least two: fast without freezing the machine.
 /// (On a 6-core CPU 4 threads measured fastest; 6 was slower than 4.)
 pub fn default_threads() -> usize {
-    let cores = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(2);
+    let cores = std::thread::available_parallelism()
+        .map(|n| n.get())
+        .unwrap_or(2);
     (cores * 2 / 3).max(2)
 }
 
@@ -51,7 +62,12 @@ pub struct StoreResolver {
 
 impl Resolver for StoreResolver {
     fn resolve(&self, from: &str, to: &str) -> Option<ModelSpec> {
-        self.store.find_model(&self.catalog, from, to).map(|(model, dir)| ModelSpec { dir, prefix: model.target_token(to).map(str::to_string) })
+        self.store
+            .find_model(&self.catalog, from, to)
+            .map(|(model, dir)| ModelSpec {
+                dir,
+                prefix: model.target_token(to).map(str::to_string),
+            })
     }
 }
 
@@ -93,24 +109,48 @@ pub struct Ct2Runner {
 
 impl Ct2Runner {
     pub fn new(options: &Ct2Options) -> Self {
-        let cache = Arc::new(Mutex::new(Cache { entries: Vec::new(), max_loaded: options.max_loaded.max(1), idle_unload: options.idle_unload }));
+        let cache = Arc::new(Mutex::new(Cache {
+            entries: Vec::new(),
+            max_loaded: options.max_loaded.max(1),
+            idle_unload: options.idle_unload,
+        }));
         spawn_sweeper(Arc::downgrade(&cache));
-        let threads = if options.threads == 0 { default_threads() } else { options.threads };
-        Self { cache, alt: Mutex::new(Vec::new()), threads: AtomicUsize::new(threads) }
+        let threads = if options.threads == 0 {
+            default_threads()
+        } else {
+            options.threads
+        };
+        Self {
+            cache,
+            alt: Mutex::new(Vec::new()),
+            threads: AtomicUsize::new(threads),
+        }
     }
 
     pub fn loaded_count(&self) -> usize {
-        self.cache.lock().unwrap_or_else(|e| e.into_inner()).entries.len()
+        self.cache
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .entries
+            .len()
     }
 
     pub fn unload_all(&self) {
-        self.cache.lock().unwrap_or_else(|e| e.into_inner()).entries.clear();
+        self.cache
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .entries
+            .clear();
         self.alt.lock().unwrap_or_else(|e| e.into_inner()).clear();
     }
 
     /// Threads per model (0 = automatic). Loaded models are dropped so they reload with it.
     pub fn set_threads(&self, threads: usize) {
-        let threads = if threads == 0 { default_threads() } else { threads };
+        let threads = if threads == 0 {
+            default_threads()
+        } else {
+            threads
+        };
         if self.threads.swap(threads, Ordering::Relaxed) != threads {
             self.unload_all();
         }
@@ -132,60 +172,122 @@ impl Ct2Runner {
         let model = Arc::new(self.load(spec)?);
         let mut cache = self.cache.lock().unwrap_or_else(|e| e.into_inner());
         cache.entries.retain(|e| e.dir != spec.dir);
-        cache.entries.push(Entry { dir: spec.dir.clone(), model: model.clone(), last_used: Instant::now() });
+        cache.entries.push(Entry {
+            dir: spec.dir.clone(),
+            model: model.clone(),
+            last_used: Instant::now(),
+        });
         while cache.entries.len() > cache.max_loaded {
-            let oldest = cache.entries.iter().enumerate().min_by_key(|(_, e)| e.last_used).map(|(i, _)| i).unwrap_or(0);
+            let oldest = cache
+                .entries
+                .iter()
+                .enumerate()
+                .min_by_key(|(_, e)| e.last_used)
+                .map(|(i, _)| i)
+                .unwrap_or(0);
             cache.entries.remove(oldest);
         }
         Ok(model)
     }
 
     fn load(&self, spec: &ModelSpec) -> Result<LoadedModel, TranslateError> {
-        let name = spec.dir.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-        let fail = |reason: String| TranslateError::ModelLoad { model: name.clone(), reason };
+        let name = spec
+            .dir
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        let fail = |reason: String| TranslateError::ModelLoad {
+            model: name.clone(),
+            reason,
+        };
         let tokenizer = LangTokenizer::open(&spec.dir).map_err(|e| fail(e.to_string()))?;
-        let config = Config { num_threads_per_replica: self.threads(), ..Config::default() };
+        let config = Config {
+            num_threads_per_replica: self.threads(),
+            ..Config::default()
+        };
         Translator::with_tokenizer(&spec.dir, tokenizer, &config).map_err(|e| fail(e.to_string()))
     }
 }
 
 impl Ct2Runner {
     /// Run `f` with the alternatives copy of the model in `spec`, loading it if needed (at most two are kept).
-    fn with_alt<T>(&self, spec: &ModelSpec, f: impl FnOnce(&AltModel) -> Result<T, TranslateError>) -> Result<T, TranslateError> {
+    fn with_alt<T>(
+        &self,
+        spec: &ModelSpec,
+        f: impl FnOnce(&AltModel) -> Result<T, TranslateError>,
+    ) -> Result<T, TranslateError> {
         let mut models = self.alt.lock().unwrap_or_else(|e| e.into_inner());
         models.retain(|m| m.last_used.elapsed() < Duration::from_secs(5 * 60));
         if !models.iter().any(|m| m.dir == spec.dir) {
-            let name = spec.dir.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-            let fail = |reason: String| TranslateError::ModelLoad { model: name.clone(), reason };
-            let config = Config { num_threads_per_replica: self.threads(), ..Config::default() };
-            let translator = ct2rs::sys::Translator::new(&spec.dir, &config).map_err(|e| fail(e.to_string()))?;
+            let name = spec
+                .dir
+                .file_name()
+                .map(|n| n.to_string_lossy().into_owned())
+                .unwrap_or_default();
+            let fail = |reason: String| TranslateError::ModelLoad {
+                model: name.clone(),
+                reason,
+            };
+            let config = Config {
+                num_threads_per_replica: self.threads(),
+                ..Config::default()
+            };
+            let translator =
+                ct2rs::sys::Translator::new(&spec.dir, &config).map_err(|e| fail(e.to_string()))?;
             let source = LangTokenizer::open(&spec.dir).map_err(|e| fail(e.to_string()))?;
-            let target = SentencePieceProcessor::open(spec.dir.join("target.spm")).map_err(|e| fail(e.to_string()))?;
-            models.push(AltModel { dir: spec.dir.clone(), translator, source, target, last_used: Instant::now() });
+            let target = SentencePieceProcessor::open(spec.dir.join("target.spm"))
+                .map_err(|e| fail(e.to_string()))?;
+            models.push(AltModel {
+                dir: spec.dir.clone(),
+                translator,
+                source,
+                target,
+                last_used: Instant::now(),
+            });
             while models.len() > 2 {
                 models.remove(0);
             }
         }
-        let model = models.iter_mut().find(|m| m.dir == spec.dir).expect("just loaded");
+        let model = models
+            .iter_mut()
+            .find(|m| m.dir == spec.dir)
+            .expect("just loaded");
         model.last_used = Instant::now();
         f(model)
     }
 }
 
 impl Runner for Ct2Runner {
-    fn sentence_alternatives(&self, spec: &ModelSpec, source: &str, current: &str, count: usize) -> Result<Vec<String>, TranslateError> {
+    fn sentence_alternatives(
+        &self,
+        spec: &ModelSpec,
+        source: &str,
+        current: &str,
+        count: usize,
+    ) -> Result<Vec<String>, TranslateError> {
         let engine = |e: &dyn std::fmt::Display| TranslateError::Engine(e.to_string());
         self.with_alt(spec, |m| {
             let input = match &spec.prefix {
                 Some(token) => format!("{token} {source}"),
                 None => source.to_string(),
             };
-            let source_tokens = ct2rs::Tokenizer::encode(&m.source, &input).map_err(|e| engine(&e))?;
+            let source_tokens =
+                ct2rs::Tokenizer::encode(&m.source, &input).map_err(|e| engine(&e))?;
             // A wider beam than asked for: near duplicates are dropped afterwards.
             let wanted = count + 4;
-            let options = TranslationOptions::<String, String> { beam_size: wanted, num_hypotheses: wanted, max_decoding_length: 512, ..Default::default() };
-            let results = m.translator.translate_batch(&[source_tokens], &options, None).map_err(|e| engine(&e))?;
-            let Some(result) = results.into_iter().next() else { return Ok(Vec::new()) };
+            let options = TranslationOptions::<String, String> {
+                beam_size: wanted,
+                num_hypotheses: wanted,
+                max_decoding_length: 512,
+                ..Default::default()
+            };
+            let results = m
+                .translator
+                .translate_batch(&[source_tokens], &options, None)
+                .map_err(|e| engine(&e))?;
+            let Some(result) = results.into_iter().next() else {
+                return Ok(Vec::new());
+            };
             let mut texts = Vec::new();
             for hypothesis in &result.hypotheses {
                 let text = m.target.decode_pieces(hypothesis).map_err(|e| engine(&e))?;
@@ -195,23 +297,40 @@ impl Runner for Ct2Runner {
         })
     }
 
-    fn alternatives(&self, spec: &ModelSpec, source: &str, sentence: &str, word_start: usize, current_word: &str, limit: usize) -> Result<Vec<Alternative>, TranslateError> {
+    fn alternatives(
+        &self,
+        spec: &ModelSpec,
+        source: &str,
+        sentence: &str,
+        word_start: usize,
+        current_word: &str,
+        limit: usize,
+    ) -> Result<Vec<Alternative>, TranslateError> {
         let engine = |e: &dyn std::fmt::Display| TranslateError::Engine(e.to_string());
         self.with_alt(spec, |m| {
             let input = match &spec.prefix {
                 Some(token) => format!("{token} {source}"),
                 None => source.to_string(),
             };
-            let source_tokens = ct2rs::Tokenizer::encode(&m.source, &input).map_err(|e| engine(&e))?;
+            let source_tokens =
+                ct2rs::Tokenizer::encode(&m.source, &input).map_err(|e| engine(&e))?;
             // The prefix is exactly the pieces that come before the clicked word: the whole sentence is encoded
             // once and cut where the word starts (SentencePiece reports where each piece sits), so words split
             // into several pieces, punctuation and apostrophes cannot shift the position.
             let encoded = m.target.encode(sentence).map_err(|e| engine(&e))?;
-            let spans: Vec<(usize, usize)> = encoded.iter().map(|p| (p.span.0 as usize, p.span.1 as usize)).collect();
+            let spans: Vec<(usize, usize)> = encoded
+                .iter()
+                .map(|p| (p.span.0 as usize, p.span.1 as usize))
+                .collect();
             let keep = prefix_piece_count(&spans, byte_offset_of_utf16(sentence, word_start));
-            let prefix_tokens: Vec<String> = encoded[..keep].iter().map(|p| p.piece.clone()).collect();
-            let current_rest: Vec<String> = encoded[keep..].iter().map(|p| p.piece.clone()).collect();
-            let current_continuation = m.target.decode_pieces(&current_rest).map_err(|e| engine(&e))?;
+            let prefix_tokens: Vec<String> =
+                encoded[..keep].iter().map(|p| p.piece.clone()).collect();
+            let current_rest: Vec<String> =
+                encoded[keep..].iter().map(|p| p.piece.clone()).collect();
+            let current_continuation = m
+                .target
+                .decode_pieces(&current_rest)
+                .map_err(|e| engine(&e))?;
 
             // Ask for more than are shown: duplicates, fragments and poor sentences are dropped afterwards.
             let wanted = limit + 6;
@@ -226,16 +345,26 @@ impl Runner for Ct2Runner {
             };
             let results = m
                 .translator
-                .translate_batch_with_target_prefix(&[source_tokens], &[prefix_tokens.clone()], &options, None)
+                .translate_batch_with_target_prefix(
+                    &[source_tokens],
+                    &[prefix_tokens.clone()],
+                    &options,
+                    None,
+                )
                 .map_err(|e| engine(&e))?;
-            let Some(result) = results.into_iter().next() else { return Ok(Vec::new()) };
+            let Some(result) = results.into_iter().next() else {
+                return Ok(Vec::new());
+            };
             let mut candidates = Vec::new();
             for (i, hypothesis) in result.hypotheses.iter().enumerate() {
                 let rest = hypothesis.get(prefix_tokens.len()..).unwrap_or(&[]);
                 if rest.is_empty() {
                     continue;
                 }
-                let word = m.target.decode_pieces(first_word_pieces(rest)).map_err(|e| engine(&e))?;
+                let word = m
+                    .target
+                    .decode_pieces(first_word_pieces(rest))
+                    .map_err(|e| engine(&e))?;
                 let continuation = m.target.decode_pieces(rest).map_err(|e| engine(&e))?;
                 let text = m.target.decode_pieces(hypothesis).map_err(|e| engine(&e))?;
                 candidates.push(Candidate {
@@ -246,15 +375,32 @@ impl Runner for Ct2Runner {
                     score: result.scores.get(i).copied().unwrap_or(0.0),
                 });
             }
-            Ok(clean_candidates(candidates, current_word, sentence, &current_continuation, &sentence[..byte_offset_of_utf16(sentence, word_start)], limit))
+            Ok(clean_candidates(
+                candidates,
+                current_word,
+                sentence,
+                &current_continuation,
+                &sentence[..byte_offset_of_utf16(sentence, word_start)],
+                limit,
+            ))
         })
     }
 
-    fn run(&self, spec: &ModelSpec, sentences: &[String], beam: usize) -> Result<Vec<String>, TranslateError> {
+    fn run(
+        &self,
+        spec: &ModelSpec,
+        sentences: &[String],
+        beam: usize,
+    ) -> Result<Vec<String>, TranslateError> {
         self.run_with(spec, sentences, beam, false)
     }
 
-    fn run_strict(&self, spec: &ModelSpec, sentences: &[String], beam: usize) -> Result<Vec<String>, TranslateError> {
+    fn run_strict(
+        &self,
+        spec: &ModelSpec,
+        sentences: &[String],
+        beam: usize,
+    ) -> Result<Vec<String>, TranslateError> {
         self.run_with(spec, sentences, beam.max(4), true)
     }
 }
@@ -268,10 +414,18 @@ pub fn max_decoding_for(inputs: &[String]) -> usize {
 
 /// The decoding settings of a pass. The normal pass only penalizes repeating a little and caps the length; the strict pass
 /// (after a loop) also forbids repeating a group of three tokens.
-pub fn decoding_options(inputs: &[String], beam: usize, strict: bool) -> TranslationOptions<String, String> {
+pub fn decoding_options(
+    inputs: &[String],
+    beam: usize,
+    strict: bool,
+) -> TranslationOptions<String, String> {
     TranslationOptions::<String, String> {
         beam_size: beam,
-        max_decoding_length: if strict { max_decoding_for(inputs).min(max_decoding_for(inputs) * 3 / 4 + 16) } else { max_decoding_for(inputs) },
+        max_decoding_length: if strict {
+            max_decoding_for(inputs).min(max_decoding_for(inputs) * 3 / 4 + 16)
+        } else {
+            max_decoding_for(inputs)
+        },
         repetition_penalty: if strict { 1.5 } else { 1.1 },
         no_repeat_ngram_size: if strict { 3 } else { 0 },
         ..Default::default()
@@ -279,18 +433,32 @@ pub fn decoding_options(inputs: &[String], beam: usize, strict: bool) -> Transla
 }
 
 impl Ct2Runner {
-    fn run_with(&self, spec: &ModelSpec, sentences: &[String], beam: usize, strict: bool) -> Result<Vec<String>, TranslateError> {
+    fn run_with(
+        &self,
+        spec: &ModelSpec,
+        sentences: &[String],
+        beam: usize,
+        strict: bool,
+    ) -> Result<Vec<String>, TranslateError> {
         let model = self.get(spec)?;
         let inputs: Vec<String> = match &spec.prefix {
             Some(prefix) => sentences.iter().map(|s| format!("{prefix} {s}")).collect(),
             None => sentences.to_vec(),
         };
         let options = decoding_options(sentences, beam, strict);
-        let out = model.translate_batch(&inputs, &options, None).map_err(|e| TranslateError::Engine(e.to_string()))?;
+        let out = model
+            .translate_batch(&inputs, &options, None)
+            .map_err(|e| TranslateError::Engine(e.to_string()))?;
         let strip = spec.prefix.is_some();
         Ok(out
             .into_iter()
-            .map(|(text, _)| if strip { strip_language_tokens(&text) } else { text.trim().to_string() })
+            .map(|(text, _)| {
+                if strip {
+                    strip_language_tokens(&text)
+                } else {
+                    text.trim().to_string()
+                }
+            })
             .collect())
     }
 }
@@ -302,18 +470,39 @@ mod decoding_tests {
     #[test]
     fn the_answer_length_follows_the_input_length() {
         assert_eq!(max_decoding_for(&["hi".into()]), 48);
-        assert_eq!(max_decoding_for(&["hi how are you ? i m softwar devllper".into()]), 98);
+        assert_eq!(
+            max_decoding_for(&["hi how are you ? i m softwar devllper".into()]),
+            98
+        );
         assert_eq!(max_decoding_for(&["x".repeat(1000)]), 512);
-        assert_eq!(max_decoding_for(&["short".into(), "a considerably longer sentence than the first".into()]), 114);
+        assert_eq!(
+            max_decoding_for(&[
+                "short".into(),
+                "a considerably longer sentence than the first".into()
+            ]),
+            114
+        );
     }
 
     #[test]
     fn the_strict_pass_is_stricter_in_every_way() {
         let inputs = vec!["hi how are you ? i m softwar devllper".to_string()];
-        let (normal, strict) = (decoding_options(&inputs, 2, false), decoding_options(&inputs, 4, true));
-        assert!(normal.repetition_penalty > 1.0 && strict.repetition_penalty > normal.repetition_penalty);
-        assert_eq!((normal.no_repeat_ngram_size, strict.no_repeat_ngram_size), (0, 3));
-        assert!(strict.max_decoding_length < normal.max_decoding_length && normal.max_decoding_length < 512);
+        let (normal, strict) = (
+            decoding_options(&inputs, 2, false),
+            decoding_options(&inputs, 4, true),
+        );
+        assert!(
+            normal.repetition_penalty > 1.0
+                && strict.repetition_penalty > normal.repetition_penalty
+        );
+        assert_eq!(
+            (normal.no_repeat_ngram_size, strict.no_repeat_ngram_size),
+            (0, 3)
+        );
+        assert!(
+            strict.max_decoding_length < normal.max_decoding_length
+                && normal.max_decoding_length < 512
+        );
         assert!(strict.beam_size >= normal.beam_size);
     }
 }
@@ -325,7 +514,9 @@ fn strip_language_tokens(text: &str) -> String {
     let mut rest = text;
     while let Some(start) = rest.find(">>") {
         let after = &rest[start + 2..];
-        let name_len = after.find(|c: char| !(c.is_ascii_alphanumeric() || c == '_')).unwrap_or(after.len());
+        let name_len = after
+            .find(|c: char| !(c.is_ascii_alphanumeric() || c == '_'))
+            .unwrap_or(after.len());
         let tail = &after[name_len..];
         if name_len > 0 && (tail.starts_with("<<") || tail.starts_with(">>")) {
             out.push_str(&rest[..start]);
@@ -371,14 +562,27 @@ pub struct Ct2Engine {
 
 impl Ct2Engine {
     pub fn new(store: ModelStore, catalog: Arc<Catalog>, options: &Ct2Options) -> Self {
-        let resolver = StoreResolver { store: store.clone(), catalog: catalog.clone() };
+        let resolver = StoreResolver {
+            store: store.clone(),
+            catalog: catalog.clone(),
+        };
         let router = Router::new(resolver, Ct2Runner::new(options), catalog.hub.clone());
-        Self { router, store, catalog }
+        Self {
+            router,
+            store,
+            catalog,
+        }
     }
 
     /// Translate and report whether English was used as a pivot. Set `cancel` to abandon a
     /// request that a newer one has replaced.
-    pub fn translate_detailed(&self, text: &str, from: &str, to: &str, cancel: &AtomicBool) -> Result<Translation, TranslateError> {
+    pub fn translate_detailed(
+        &self,
+        text: &str,
+        from: &str,
+        to: &str,
+        cancel: &AtomicBool,
+    ) -> Result<Translation, TranslateError> {
         self.router.translate(text, from, to, cancel)
     }
 
@@ -392,17 +596,46 @@ impl Ct2Engine {
         options: &TranslateOptions,
         on_update: &mut dyn FnMut(Update),
     ) -> Result<Translation, TranslateError> {
-        self.router.translate_streaming(text, from, to, cancel, options, on_update)
+        self.router
+            .translate_streaming(text, from, to, cancel, options, on_update)
     }
 
     /// Alternatives for the word that starts at UTF-16 offset `word_start` of `sentence`, the translation of `input` (see `Segment::input`).
-    pub fn alternatives(&self, from: &str, to: &str, source: &str, input: &str, sentence: &str, word_start: usize, current_word: &str, limit: usize) -> Result<Vec<Alternative>, TranslateError> {
-        self.router.alternatives(from, to, source, input, sentence, word_start, current_word, limit)
+    pub fn alternatives(
+        &self,
+        from: &str,
+        to: &str,
+        source: &str,
+        input: &str,
+        sentence: &str,
+        word_start: usize,
+        current_word: &str,
+        limit: usize,
+    ) -> Result<Vec<Alternative>, TranslateError> {
+        self.router.alternatives(
+            from,
+            to,
+            source,
+            input,
+            sentence,
+            word_start,
+            current_word,
+            limit,
+        )
     }
 
     /// Up to `count` whole-sentence alternatives for the translation of `input`, different from `current`.
-    pub fn sentence_alternatives(&self, from: &str, to: &str, source: &str, input: &str, current: &str, count: usize) -> Result<Vec<String>, TranslateError> {
-        self.router.sentence_alternatives(from, to, source, input, current, count)
+    pub fn sentence_alternatives(
+        &self,
+        from: &str,
+        to: &str,
+        source: &str,
+        input: &str,
+        current: &str,
+        count: usize,
+    ) -> Result<Vec<String>, TranslateError> {
+        self.router
+            .sentence_alternatives(from, to, source, input, current, count)
     }
 
     /// Keep the user's pick for a sentence through later translations of the same source sentence.
@@ -449,18 +682,34 @@ impl Ct2Engine {
     /// English plus every installed language.
     pub fn installed_languages(&self) -> Vec<String> {
         let mut langs = vec![self.catalog.hub.clone()];
-        langs.extend(self.catalog.languages.iter().filter(|l| self.store.is_language_installed(&self.catalog, &l.code)).map(|l| l.code.clone()));
+        langs.extend(
+            self.catalog
+                .languages
+                .iter()
+                .filter(|l| self.store.is_language_installed(&self.catalog, &l.code))
+                .map(|l| l.code.clone()),
+        );
         langs
     }
 }
 
 impl TranslationEngine for Ct2Engine {
     fn translate(&self, text: &str, from: &str, to: &str) -> Result<String> {
-        Ok(self.translate_detailed(text, from, to, &AtomicBool::new(false))?.text)
+        Ok(self
+            .translate_detailed(text, from, to, &AtomicBool::new(false))?
+            .text)
     }
 
     fn supported_pairs(&self) -> Vec<(String, String)> {
         let langs = self.installed_languages();
-        langs.iter().flat_map(|a| langs.iter().filter(move |b| *b != a).map(move |b| (a.clone(), b.clone()))).collect()
+        langs
+            .iter()
+            .flat_map(|a| {
+                langs
+                    .iter()
+                    .filter(move |b| *b != a)
+                    .map(move |b| (a.clone(), b.clone()))
+            })
+            .collect()
     }
 }

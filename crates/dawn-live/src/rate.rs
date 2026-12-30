@@ -65,7 +65,10 @@ mod tests {
         let at = |idle| interval_ms(Speed::Normal, idle, false, 0);
         assert!(at(0) < at(6_000) && at(6_000) < at(20_000) && at(20_000) < at(120_000));
         assert!(interval_ms(Speed::Normal, 0, true, 0) > at(0));
-        assert!(interval_ms(Speed::Calm, 600_000, true, 0) <= 3000, "never too slow to notice a caption");
+        assert!(
+            interval_ms(Speed::Calm, 600_000, true, 0) <= 3000,
+            "never too slow to notice a caption"
+        );
     }
 
     #[test]

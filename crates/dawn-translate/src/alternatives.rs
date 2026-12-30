@@ -33,7 +33,11 @@ pub const WORD_START: &str = "\u{2581}";
 
 /// The pieces of the first word of a continuation: up to the next piece that starts a word.
 pub fn first_word_pieces(continuation: &[String]) -> &[String] {
-    let end = continuation.iter().skip(1).position(|p| p.starts_with(WORD_START)).map_or(continuation.len(), |i| i + 1);
+    let end = continuation
+        .iter()
+        .skip(1)
+        .position(|p| p.starts_with(WORD_START))
+        .map_or(continuation.len(), |i| i + 1);
     &continuation[..end]
 }
 
@@ -48,7 +52,10 @@ pub fn clean_word(word: &str) -> String {
 
 /// What two candidates have in common when they "only differ in case or punctuation".
 pub fn word_key(word: &str) -> String {
-    word.chars().filter(|c| c.is_alphanumeric()).flat_map(char::to_lowercase).collect()
+    word.chars()
+        .filter(|c| c.is_alphanumeric())
+        .flat_map(char::to_lowercase)
+        .collect()
 }
 
 /// The start of a continuation for the list: the first few words, with an ellipsis when there is more.
@@ -89,24 +96,46 @@ pub struct Candidate {
 ///   already listed in case or punctuation.
 /// * A word equal to one of the two words right before the position is dropped: the model offers "ich" after
 ///   "Ich bin" with a good-looking continuation, but it is a repeat, not an alternative.
-pub fn clean_candidates(candidates: Vec<Candidate>, current_word: &str, sentence: &str, current_continuation: &str, prefix_text: &str, limit: usize) -> Vec<Alternative> {
+pub fn clean_candidates(
+    candidates: Vec<Candidate>,
+    current_word: &str,
+    sentence: &str,
+    current_continuation: &str,
+    prefix_text: &str,
+    limit: usize,
+) -> Vec<Alternative> {
     let current_key = word_key(current_word);
     let prefix_is_empty = prefix_text.trim().is_empty();
-    let recent: Vec<String> = prefix_text.split_whitespace().rev().take(2).map(word_key).collect();
-    let best = candidates.iter().map(|c| c.score).fold(f32::NEG_INFINITY, f32::max);
+    let recent: Vec<String> = prefix_text
+        .split_whitespace()
+        .rev()
+        .take(2)
+        .map(word_key)
+        .collect();
+    let best = candidates
+        .iter()
+        .map(|c| c.score)
+        .fold(f32::NEG_INFINITY, f32::max);
     let mut out: Vec<Alternative> = Vec::new();
     let mut seen: Vec<String> = vec![current_key.clone()];
     let mut current: Option<Alternative> = None;
     for c in candidates {
         let word = clean_word(&c.word);
         let key = word_key(&word);
-        let starts_word = prefix_is_empty || c.pieces.first().is_some_and(|p| p.starts_with(WORD_START));
+        let starts_word =
+            prefix_is_empty || c.pieces.first().is_some_and(|p| p.starts_with(WORD_START));
         if key.is_empty() || !starts_word {
             continue;
         }
         if key == current_key {
             if current.is_none() {
-                current = Some(Alternative { word: word.clone(), text: c.text.clone(), preview: preview_of(&c.continuation, 32), score: c.score, current: true });
+                current = Some(Alternative {
+                    word: word.clone(),
+                    text: c.text.clone(),
+                    preview: preview_of(&c.continuation, 32),
+                    score: c.score,
+                    current: true,
+                });
             }
             continue;
         }
@@ -114,10 +143,22 @@ pub fn clean_candidates(candidates: Vec<Candidate>, current_word: &str, sentence
             continue;
         }
         seen.push(key);
-        out.push(Alternative { word, text: c.text, preview: preview_of(&c.continuation, 32), score: c.score, current: false });
+        out.push(Alternative {
+            word,
+            text: c.text,
+            preview: preview_of(&c.continuation, 32),
+            score: c.score,
+            current: false,
+        });
     }
     out.truncate(limit.saturating_sub(1));
-    let current = current.unwrap_or_else(|| Alternative { word: clean_word(current_word), text: sentence.to_string(), preview: preview_of(current_continuation, 32), score: best, current: true });
+    let current = current.unwrap_or_else(|| Alternative {
+        word: clean_word(current_word),
+        text: sentence.to_string(),
+        preview: preview_of(current_continuation, 32),
+        score: best,
+        current: true,
+    });
     let mut list = vec![current];
     list.extend(out);
     list
@@ -149,7 +190,10 @@ pub fn dedupe_sentences(candidates: Vec<String>, current: &str, count: usize) ->
 /// end is used, not the start, because SentencePiece counts the space in front of a word to the word's own
 /// piece ("▁bin" covers the space before "bin"), so the piece of the clicked word *starts* before it.
 pub fn prefix_piece_count(spans: &[(usize, usize)], word_start: usize) -> usize {
-    spans.iter().take_while(|(_, end)| *end <= word_start).count()
+    spans
+        .iter()
+        .take_while(|(_, end)| *end <= word_start)
+        .count()
 }
 
 /// The byte offset of UTF-16 offset `at` in `text` (a click in the page counts in UTF-16 units).
@@ -171,7 +215,11 @@ pub fn word_bounds(text: &str, at: usize) -> Option<(usize, usize)> {
     if at >= units.len() {
         return None;
     }
-    let is_word = |u: u16| char::from_u32(u as u32).is_some_and(|c| c.is_alphanumeric() || c == '\'' || c == '\u{2019}' || c == '-' || c == '_');
+    let is_word = |u: u16| {
+        char::from_u32(u as u32).is_some_and(|c| {
+            c.is_alphanumeric() || c == '\'' || c == '\u{2019}' || c == '-' || c == '_'
+        })
+    };
     if !is_word(units[at]) {
         return None;
     }
@@ -213,7 +261,12 @@ mod tests {
 
     #[test]
     fn the_first_word_ends_before_the_next_word_start() {
-        let p = pieces(&["\u{2581}Be", "gr\u{fc}\u{df}ung", "\u{2581}ist", "\u{2581}toll"]);
+        let p = pieces(&[
+            "\u{2581}Be",
+            "gr\u{fc}\u{df}ung",
+            "\u{2581}ist",
+            "\u{2581}toll",
+        ]);
         assert_eq!(first_word_pieces(&p), &p[..2]);
         let single = pieces(&["\u{2581}Hallo"]);
         assert_eq!(first_word_pieces(&single), &single[..]);
@@ -234,7 +287,10 @@ mod tests {
     #[test]
     fn the_preview_shows_how_the_sentence_continues() {
         assert_eq!(preview_of("erstaunt.", 32), "erstaunt.");
-        let long = preview_of("sprachlos, weil sie so lange keine Nachricht von mir bekommen hatte.", 32);
+        let long = preview_of(
+            "sprachlos, weil sie so lange keine Nachricht von mir bekommen hatte.",
+            32,
+        );
         assert!(long.ends_with('\u{2026}'), "{long}");
         assert!(long.starts_with("sprachlos, weil sie so lange"), "{long}");
         assert!(long.chars().count() <= 36);
@@ -253,23 +309,47 @@ mod tests {
             "Mich wundert das.".to_string(),
         ];
         let out = dedupe_sentences(n, "Ich bin erstaunt.", 3);
-        assert_eq!(out, vec!["Ich bin \u{fc}berrascht.", "Ich bin verbl\u{fc}fft.", "Ich staune."]);
+        assert_eq!(
+            out,
+            vec![
+                "Ich bin \u{fc}berrascht.",
+                "Ich bin verbl\u{fc}fft.",
+                "Ich staune."
+            ]
+        );
     }
 
     #[test]
     fn the_prefix_is_every_piece_that_starts_before_the_word() {
         // "Ich bin erstaunt." -> pieces: Ich | bin | er | staunt | .   (byte spans of the letters, not the space mark)
         let spans = [(0, 3), (4, 7), (8, 10), (10, 16), (16, 17)];
-        assert_eq!(prefix_piece_count(&spans, 8), 2, "the word starts at byte 8: two pieces before it");
-        assert_eq!(prefix_piece_count(&spans, 0), 0, "the first word has no prefix");
+        assert_eq!(
+            prefix_piece_count(&spans, 8),
+            2,
+            "the word starts at byte 8: two pieces before it"
+        );
+        assert_eq!(
+            prefix_piece_count(&spans, 0),
+            0,
+            "the first word has no prefix"
+        );
         // SentencePiece counts the space in front of a word to that word's piece: the same answer
-        assert_eq!(prefix_piece_count(&[(0, 3), (3, 7), (7, 16), (16, 17)], 8), 2);
-        assert_eq!(prefix_piece_count(&[(0, 3), (3, 7), (7, 16), (16, 17)], 0), 0);
+        assert_eq!(
+            prefix_piece_count(&[(0, 3), (3, 7), (7, 16), (16, 17)], 8),
+            2
+        );
+        assert_eq!(
+            prefix_piece_count(&[(0, 3), (3, 7), (7, 16), (16, 17)], 0),
+            0
+        );
         // a word after punctuation: "Hallo, Welt" -> Hallo | , | Welt
         let spans = [(0, 5), (5, 6), (7, 11)];
         assert_eq!(prefix_piece_count(&spans, 7), 2);
         // a word split in several pieces is still one word: the clicked word is the one starting at 8
-        assert_eq!(prefix_piece_count(&[(0, 3), (4, 7), (8, 10), (10, 16)], 8), 2);
+        assert_eq!(
+            prefix_piece_count(&[(0, 3), (4, 7), (8, 10), (10, 16)], 8),
+            2
+        );
     }
 
     #[test]
@@ -282,7 +362,13 @@ mod tests {
     }
 
     fn cand(word: &str, first_piece: &str, text: &str, score: f32) -> Candidate {
-        Candidate { pieces: vec![first_piece.to_string()], word: word.into(), continuation: word.into(), text: text.into(), score }
+        Candidate {
+            pieces: vec![first_piece.to_string()],
+            word: word.into(),
+            continuation: word.into(),
+            text: text.into(),
+            score,
+        }
     }
 
     #[test]
@@ -290,15 +376,42 @@ mod tests {
         let w = "\u{2581}";
         let list = vec![
             cand("ich", &format!("{w}ich"), "Ich bin ich erstaunt.", -1.9),
-            cand("erstaunt.", &format!("{w}erstaunt"), "Ich bin erstaunt.", -0.4),
-            cand("\u{fc}berrascht.", &format!("{w}\u{fc}berrascht"), "Ich bin \u{fc}berrascht.", -0.5),
-            cand("\u{dc}berrascht.", &format!("{w}\u{dc}berrascht"), "Ich bin \u{dc}berrascht.", -0.6),
-            cand("verbl\u{fc}fft.", &format!("{w}verbl\u{fc}fft"), "Ich bin verbl\u{fc}fft.", -0.52),
+            cand(
+                "erstaunt.",
+                &format!("{w}erstaunt"),
+                "Ich bin erstaunt.",
+                -0.4,
+            ),
+            cand(
+                "\u{fc}berrascht.",
+                &format!("{w}\u{fc}berrascht"),
+                "Ich bin \u{fc}berrascht.",
+                -0.5,
+            ),
+            cand(
+                "\u{dc}berrascht.",
+                &format!("{w}\u{dc}berrascht"),
+                "Ich bin \u{dc}berrascht.",
+                -0.6,
+            ),
+            cand(
+                "verbl\u{fc}fft.",
+                &format!("{w}verbl\u{fc}fft"),
+                "Ich bin verbl\u{fc}fft.",
+                -0.52,
+            ),
             cand("e", "e", "Ich bine erstaunt.", -0.5),
             cand(".", &format!("{w}."), "Ich bin.", -0.55),
             cand("sehr", &format!("{w}sehr"), "Ich bin sehr erstaunt.", -0.56),
         ];
-        let out = clean_candidates(list, "erstaunt", "Ich bin erstaunt.", "erstaunt.", "Ich bin", 10);
+        let out = clean_candidates(
+            list,
+            "erstaunt",
+            "Ich bin erstaunt.",
+            "erstaunt.",
+            "Ich bin",
+            10,
+        );
         let words: Vec<&str> = out.iter().map(|a| a.word.as_str()).collect();
         assert_eq!(words, ["erstaunt", "\u{fc}berrascht", "verbl\u{fc}fft", "sehr"], "current first, then in the model's order; no repeat of \"ich\", no fragment, no punctuation, no case duplicate");
         assert!(out[0].current && !out[1].current);
@@ -308,7 +421,14 @@ mod tests {
     #[test]
     fn the_current_word_is_added_when_the_model_did_not_return_it() {
         let list = vec![cand("anders", "\u{2581}anders", "Ich bin anders.", -0.5)];
-        let out = clean_candidates(list, "erstaunt", "Ich bin erstaunt.", "erstaunt.", "Ich bin", 10);
+        let out = clean_candidates(
+            list,
+            "erstaunt",
+            "Ich bin erstaunt.",
+            "erstaunt.",
+            "Ich bin",
+            10,
+        );
         assert_eq!(out[0].word, "erstaunt");
         assert!(out[0].current);
         assert_eq!(out[0].text, "Ich bin erstaunt.");
@@ -318,14 +438,26 @@ mod tests {
     #[test]
     fn the_list_is_capped() {
         let w = "\u{2581}";
-        let list: Vec<Candidate> = (0..20).map(|i| cand(&format!("wort{}", "x".repeat(i + 1)), &format!("{w}w{i}"), "t", -0.3 - i as f32 * 0.001)).collect();
+        let list: Vec<Candidate> = (0..20)
+            .map(|i| {
+                cand(
+                    &format!("wort{}", "x".repeat(i + 1)),
+                    &format!("{w}w{i}"),
+                    "t",
+                    -0.3 - i as f32 * 0.001,
+                )
+            })
+            .collect();
         assert_eq!(clean_candidates(list, "zzz", "s", "zzz", "x", 10).len(), 10);
     }
 
     #[test]
     fn at_the_start_of_a_sentence_the_first_piece_may_lack_the_word_mark() {
         let list = vec![cand("Die", "Die", "Die Katze.", -0.3)];
-        assert_eq!(clean_candidates(list, "Der", "Der Kater.", "Der", "", 10).len(), 2);
+        assert_eq!(
+            clean_candidates(list, "Der", "Der Kater.", "Der", "", 10).len(),
+            2
+        );
     }
 
     #[test]
@@ -342,7 +474,10 @@ mod tests {
 
     #[test]
     fn all_words_are_listed_in_order() {
-        assert_eq!(word_bounds_all("Ich bin erstaunt."), vec![(0, 3), (4, 7), (8, 16)]);
+        assert_eq!(
+            word_bounds_all("Ich bin erstaunt."),
+            vec![(0, 3), (4, 7), (8, 16)]
+        );
         assert!(word_bounds_all(" ,. ").is_empty());
     }
 

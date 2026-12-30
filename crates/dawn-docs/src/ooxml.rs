@@ -51,9 +51,18 @@ pub struct Dialect {
     pub str_cells: bool,
 }
 
-pub const NS_WORD: &[&str] = &["http://schemas.openxmlformats.org/wordprocessingml/2006/main", "http://purl.oclc.org/ooxml/wordprocessingml/main"];
-pub const NS_DRAWING: &[&str] = &["http://schemas.openxmlformats.org/drawingml/2006/main", "http://purl.oclc.org/ooxml/drawingml/main"];
-pub const NS_SHEET: &[&str] = &["http://schemas.openxmlformats.org/spreadsheetml/2006/main", "http://purl.oclc.org/ooxml/spreadsheetml/main"];
+pub const NS_WORD: &[&str] = &[
+    "http://schemas.openxmlformats.org/wordprocessingml/2006/main",
+    "http://purl.oclc.org/ooxml/wordprocessingml/main",
+];
+pub const NS_DRAWING: &[&str] = &[
+    "http://schemas.openxmlformats.org/drawingml/2006/main",
+    "http://purl.oclc.org/ooxml/drawingml/main",
+];
+pub const NS_SHEET: &[&str] = &[
+    "http://schemas.openxmlformats.org/spreadsheetml/2006/main",
+    "http://purl.oclc.org/ooxml/spreadsheetml/main",
+];
 
 pub const WORD: Dialect = Dialect {
     namespaces: NS_WORD,
@@ -61,7 +70,17 @@ pub const WORD: Dialect = Dialect {
     run: &["r"],
     text: &["t"],
     props: &["rPr"],
-    breaks: &["tab", "br", "cr", "drawing", "pict", "AlternateContent", "object", "sym", "ptab"],
+    breaks: &[
+        "tab",
+        "br",
+        "cr",
+        "drawing",
+        "pict",
+        "AlternateContent",
+        "object",
+        "sym",
+        "ptab",
+    ],
     hidden: &["vanish"],
     skip_inside: &["oMath", "oMathPara", "instrText"],
     str_cells: false,
@@ -136,11 +155,15 @@ fn local_in(name: &[u8], list: &[&str]) -> bool {
 }
 
 fn has_preserve(e: &BytesStart) -> bool {
-    e.attributes().flatten().any(|a| a.key.as_ref() == b"xml:space" && a.value.as_ref() == b"preserve")
+    e.attributes()
+        .flatten()
+        .any(|a| a.key.as_ref() == b"xml:space" && a.value.as_ref() == b"preserve")
 }
 
 fn attribute_is(e: &BytesStart, key: &[u8], value: &[u8]) -> bool {
-    e.attributes().flatten().any(|a| local(a.key.as_ref()) == key && a.value.as_ref() == value)
+    e.attributes()
+        .flatten()
+        .any(|a| local(a.key.as_ref()) == key && a.value.as_ref() == value)
 }
 
 struct RunState {
@@ -156,7 +179,10 @@ struct StrCell {
 /// Find the text of one part.
 pub fn scan(xml: &str, d: &Dialect) -> Result<Scan, String> {
     let mut reader = NsReader::from_str(xml);
-    let mut out = Scan { keys: vec![String::new()], ..Default::default() };
+    let mut out = Scan {
+        keys: vec![String::new()],
+        ..Default::default()
+    };
     let mut paras: Vec<Vec<usize>> = Vec::new();
     let mut run: Option<RunState> = None;
     let mut props_start: Option<usize> = None;
@@ -167,14 +193,18 @@ pub fn scan(xml: &str, d: &Dialect) -> Result<Scan, String> {
     fn close(paras: &mut [Vec<usize>], segments: &mut Vec<Segment>) {
         if let Some(top) = paras.last_mut() {
             if !top.is_empty() {
-                segments.push(Segment { nodes: std::mem::take(top) });
+                segments.push(Segment {
+                    nodes: std::mem::take(top),
+                });
             }
         }
     }
 
     loop {
         let before = reader.buffer_position() as usize;
-        let (resolved, event) = reader.read_resolved_event().map_err(|e| format!("XML error at byte {before}: {e}"))?;
+        let (resolved, event) = reader
+            .read_resolved_event()
+            .map_err(|e| format!("XML error at byte {before}: {e}"))?;
         // Is the element in this markup language's namespace?
         let in_ns = matches!(&resolved, ResolveResult::Bound(Namespace(ns)) if d.namespaces.iter().any(|n| n.as_bytes() == *ns));
         let after = reader.buffer_position() as usize;
@@ -203,7 +233,10 @@ pub fn scan(xml: &str, d: &Dialect) -> Result<Scan, String> {
                     // xml:space is not allowed on <v>, so the node counts as already preserving.
                     in_text = Some((before..after, true));
                 } else if is(d.run) {
-                    run = Some(RunState { key: 0, hidden: false });
+                    run = Some(RunState {
+                        key: 0,
+                        hidden: false,
+                    });
                 } else if is(d.props) && run.is_some() {
                     props_start = Some(before);
                 } else if is(d.hidden) && props_start.is_some() {
@@ -243,9 +276,17 @@ pub fn scan(xml: &str, d: &Dialect) -> Result<Scan, String> {
                         let raw = &xml[content.clone()];
                         let hidden = run.as_ref().is_some_and(|r| r.hidden);
                         if skip_depth == 0 && !hidden && !raw.contains("<![CDATA[") {
-                            if let (Some(top), Ok(text)) = (paras.last_mut(), quick_xml::escape::unescape(raw)) {
+                            if let (Some(top), Ok(text)) =
+                                (paras.last_mut(), quick_xml::escape::unescape(raw))
+                            {
                                 top.push(out.nodes.len());
-                                out.nodes.push(TextNode { tag, content, preserve, text: text.into_owned(), key: run.as_ref().map_or(0, |r| r.key) });
+                                out.nodes.push(TextNode {
+                                    tag,
+                                    content,
+                                    preserve,
+                                    text: text.into_owned(),
+                                    key: run.as_ref().map_or(0, |r| r.key),
+                                });
                             }
                         } else {
                             close(&mut paras, &mut out.segments);
@@ -305,13 +346,20 @@ pub fn rewrite(xml: &str, scan: &Scan, new_text: &HashMap<usize, String>) -> Str
     let mut edits: Vec<Edit> = Vec::new();
     for (&index, text) in new_text {
         let node = &scan.nodes[index];
-        edits.push(Edit { range: node.content.clone(), with: quick_xml::escape::escape(text).into_owned() });
+        edits.push(Edit {
+            range: node.content.clone(),
+            with: quick_xml::escape::escape(text).into_owned(),
+        });
         // Leading or trailing spaces only survive when the tag says so.
-        let needs_preserve = text.starts_with(char::is_whitespace) || text.ends_with(char::is_whitespace);
+        let needs_preserve =
+            text.starts_with(char::is_whitespace) || text.ends_with(char::is_whitespace);
         if needs_preserve && !node.preserve {
             let tag = &xml[node.tag.clone()];
             if let Some(close) = tag.rfind('>') {
-                edits.push(Edit { range: node.tag.clone(), with: format!("{} xml:space=\"preserve\"{}", &tag[..close], &tag[close..]) });
+                edits.push(Edit {
+                    range: node.tag.clone(),
+                    with: format!("{} xml:space=\"preserve\"{}", &tag[..close], &tag[close..]),
+                });
             }
         }
     }
@@ -377,26 +425,54 @@ pub fn plan_all(scan: &Scan) -> Vec<Planned> {
         for &n in &segment.nodes {
             let node = &scan.nodes[n];
             match spans.last_mut() {
-                Some((key, nodes)) if *key == node.key || node.text.trim().is_empty() => nodes.push(n),
+                Some((key, nodes)) if *key == node.key || node.text.trim().is_empty() => {
+                    nodes.push(n)
+                }
                 _ => spans.push((node.key, vec![n])),
             }
         }
-        let whole: String = segment.nodes.iter().map(|&n| scan.nodes[n].text.as_str()).collect();
+        let whole: String = segment
+            .nodes
+            .iter()
+            .map(|&n| scan.nodes[n].text.as_str())
+            .collect();
         if !protect::is_translatable(&whole) {
-            units.push(Planned { unit: None, text: whole.trim().to_string(), first_node: segment.nodes[0] });
+            units.push(Planned {
+                unit: None,
+                text: whole.trim().to_string(),
+                first_node: segment.nodes[0],
+            });
             continue;
         }
         let lead: String = whole.chars().take_while(|c| c.is_whitespace()).collect();
-        let trail: String = whole.chars().rev().take_while(|c| c.is_whitespace()).collect::<Vec<_>>().into_iter().rev().collect();
+        let trail: String = whole
+            .chars()
+            .rev()
+            .take_while(|c| c.is_whitespace())
+            .collect::<Vec<_>>()
+            .into_iter()
+            .rev()
+            .collect();
         let use_markers = spans.len() > 1 && !whole.contains(['{', '}']);
 
-        let span_texts: Vec<String> = spans.iter().map(|(_, nodes)| nodes.iter().map(|&n| scan.nodes[n].text.as_str()).collect()).collect();
+        let span_texts: Vec<String> = spans
+            .iter()
+            .map(|(_, nodes)| nodes.iter().map(|&n| scan.nodes[n].text.as_str()).collect())
+            .collect();
         let mut tokens = Vec::new();
         let mut text = String::new();
         if use_markers {
             for (k, span) in span_texts.iter().enumerate() {
-                let piece = if k == 0 { span.trim_start() } else { span.as_str() };
-                let piece = if k + 1 == span_texts.len() { piece.trim_end() } else { piece };
+                let piece = if k == 0 {
+                    span.trim_start()
+                } else {
+                    span.as_str()
+                };
+                let piece = if k + 1 == span_texts.len() {
+                    piece.trim_end()
+                } else {
+                    piece
+                };
                 let (protected, t) = protect::protect_addresses(piece, &mut counter);
                 tokens.extend(t);
                 text.push_str(&MARKER_OPEN(k + 1));
@@ -408,18 +484,33 @@ pub fn plan_all(scan: &Scan) -> Vec<Planned> {
             tokens = t;
             text = protected;
         }
-        let span_lengths = span_texts.iter().map(|s| s.trim().chars().count().max(1)).collect();
-        let span_keys: Vec<usize> = if use_markers { spans.iter().map(|(key, _)| *key).collect() } else { vec![spans[0].0] };
-        units.push(Planned { first_node: segment.nodes[0], text: whole.trim().to_string(), unit: Some(Unit {
-            text,
-            original: whole.trim().to_string(),
-            spans: if use_markers { spans.into_iter().map(|(_, n)| n).collect() } else { vec![segment.nodes.clone()] },
-            lead,
-            trail,
-            span_lengths: if use_markers { span_lengths } else { vec![1] },
-            tokens,
-            span_keys,
-        }) });
+        let span_lengths = span_texts
+            .iter()
+            .map(|s| s.trim().chars().count().max(1))
+            .collect();
+        let span_keys: Vec<usize> = if use_markers {
+            spans.iter().map(|(key, _)| *key).collect()
+        } else {
+            vec![spans[0].0]
+        };
+        units.push(Planned {
+            first_node: segment.nodes[0],
+            text: whole.trim().to_string(),
+            unit: Some(Unit {
+                text,
+                original: whole.trim().to_string(),
+                spans: if use_markers {
+                    spans.into_iter().map(|(_, n)| n).collect()
+                } else {
+                    vec![segment.nodes.clone()]
+                },
+                lead,
+                trail,
+                span_lengths: if use_markers { span_lengths } else { vec![1] },
+                tokens,
+                span_keys,
+            }),
+        });
     }
     units
 }
@@ -473,9 +564,14 @@ pub fn split_proportionally(text: &str, lengths: &[usize]) -> Vec<String> {
         }
         let target = (chars.len() * acc / total).clamp(start, chars.len());
         // The nearest space at or after the target, else before it.
-        let mut cut = (target..chars.len()).find(|&j| chars[j].is_whitespace()).unwrap_or(chars.len());
+        let mut cut = (target..chars.len())
+            .find(|&j| chars[j].is_whitespace())
+            .unwrap_or(chars.len());
         if cut == chars.len() {
-            cut = (start..target).rev().find(|&j| chars[j].is_whitespace()).unwrap_or(start);
+            cut = (start..target)
+                .rev()
+                .find(|&j| chars[j].is_whitespace())
+                .unwrap_or(start);
         }
         // Keep the space with the following piece so words do not run together.
         pieces.push(chars[start..cut].iter().collect());
@@ -519,7 +615,9 @@ impl Unit {
                     // The markers did not survive: strip what is left of them and cut by proportion.
                     let mut plain = translated.to_string();
                     for k in 1..=self.spans.len() {
-                        plain = plain.replace(&MARKER_OPEN(k), "").replace(&MARKER_CLOSE(k), "");
+                        plain = plain
+                            .replace(&MARKER_OPEN(k), "")
+                            .replace(&MARKER_CLOSE(k), "");
                     }
                     split_proportionally(&restore(plain.trim()), &self.span_lengths)
                 }
@@ -530,7 +628,9 @@ impl Unit {
         // Models often put a space before punctuation that follows a marker ("Handbuch{/2} , bevor").
         for piece in pieces.iter_mut().skip(1) {
             let trimmed = piece.trim_start();
-            if trimmed.len() < piece.len() && trimmed.starts_with([',', '.', ';', ':', '!', '?', ')']) {
+            if trimmed.len() < piece.len()
+                && trimmed.starts_with([',', '.', ';', ':', '!', '?', ')'])
+            {
                 *piece = trimmed.to_string();
             }
         }
@@ -569,7 +669,15 @@ mod tests {
     );
 
     fn texts(scan: &Scan) -> Vec<String> {
-        scan.segments.iter().map(|s| s.nodes.iter().map(|&n| scan.nodes[n].text.as_str()).collect::<String>()).collect()
+        scan.segments
+            .iter()
+            .map(|s| {
+                s.nodes
+                    .iter()
+                    .map(|&n| scan.nodes[n].text.as_str())
+                    .collect::<String>()
+            })
+            .collect()
     }
 
     #[test]
@@ -577,8 +685,14 @@ mod tests {
         let scan = scan(DOC, &WORD).unwrap();
         let all = texts(&scan);
         assert!(all.contains(&"Hello world".to_string()));
-        assert!(all.contains(&"This is a very important sentence & more.".to_string()), "{all:?}");
-        assert!(all.contains(&"Inside a text box".to_string()), "text boxes are paragraphs of their own");
+        assert!(
+            all.contains(&"This is a very important sentence & more.".to_string()),
+            "{all:?}"
+        );
+        assert!(
+            all.contains(&"Inside a text box".to_string()),
+            "text boxes are paragraphs of their own"
+        );
         assert!(all.contains(&"After the box".to_string()));
     }
 
@@ -589,29 +703,47 @@ mod tests {
         assert!(all.contains(&"Name".to_string()) && all.contains(&"Value".to_string()));
         assert!(!all.iter().any(|t| t.contains("hidden")));
         assert!(all.contains(&"shown text".to_string()));
-        assert!(!all.iter().any(|t| t.contains("PAGE")), "field codes are not text");
+        assert!(
+            !all.iter().any(|t| t.contains("PAGE")),
+            "field codes are not text"
+        );
     }
 
     #[test]
     fn rewriting_changes_only_the_text() {
         let scan = scan(DOC, &WORD).unwrap();
-        let hello = scan.nodes.iter().position(|n| n.text == "Hello world").unwrap();
+        let hello = scan
+            .nodes
+            .iter()
+            .position(|n| n.text == "Hello world")
+            .unwrap();
         let mut edits = HashMap::new();
         edits.insert(hello, "Hallo Welt & <Co>".to_string());
         let out = rewrite(DOC, &scan, &edits);
         assert!(out.contains("<w:t>Hallo Welt &amp; &lt;Co&gt;</w:t>"));
-        assert_eq!(out.replace("Hallo Welt &amp; &lt;Co&gt;", "Hello world"), DOC, "nothing else moved");
+        assert_eq!(
+            out.replace("Hallo Welt &amp; &lt;Co&gt;", "Hello world"),
+            DOC,
+            "nothing else moved"
+        );
         assert!(is_well_formed(&out));
     }
 
     #[test]
     fn leading_spaces_get_xml_space_preserve() {
         let scan = scan(DOC, &WORD).unwrap();
-        let hello = scan.nodes.iter().position(|n| n.text == "Hello world").unwrap();
+        let hello = scan
+            .nodes
+            .iter()
+            .position(|n| n.text == "Hello world")
+            .unwrap();
         let mut edits = HashMap::new();
         edits.insert(hello, " Hallo ".to_string());
         let out = rewrite(DOC, &scan, &edits);
-        assert!(out.contains(r#"<w:t xml:space="preserve"> Hallo </w:t>"#), "{out}");
+        assert!(
+            out.contains(r#"<w:t xml:space="preserve"> Hallo </w:t>"#),
+            "{out}"
+        );
         assert!(is_well_formed(&out));
     }
 
@@ -620,7 +752,10 @@ mod tests {
         let scan = scan(DOC, &WORD).unwrap();
         let units = plan(&scan);
         let unit = units.iter().find(|u| u.text.contains("important")).unwrap();
-        assert_eq!(unit.text, "{1}This is a {/1}{2}very important{/2}{3} sentence & more.{/3}");
+        assert_eq!(
+            unit.text,
+            "{1}This is a {/1}{2}very important{/2}{3} sentence & more.{/3}"
+        );
         assert_eq!(unit.spans(), 3);
         let edits = unit.apply("{1}Das ist ein {/1}{2}sehr wichtiger{/2}{3} Satz & mehr.{/3}");
         let by_node: HashMap<usize, String> = edits.into_iter().collect();
@@ -629,7 +764,10 @@ mod tests {
         assert_eq!(by_node[&node("very important")], "sehr wichtiger");
         assert_eq!(by_node[&node(" sentence & more.")], " Satz & mehr.");
         let out = rewrite(DOC, &scan, &by_node);
-        assert!(out.contains("<w:rPr><w:b/></w:rPr><w:t>sehr wichtiger</w:t>"), "the bold run keeps its formatting");
+        assert!(
+            out.contains("<w:rPr><w:b/></w:rPr><w:t>sehr wichtiger</w:t>"),
+            "the bold run keeps its formatting"
+        );
         assert!(is_well_formed(&out));
     }
 
@@ -640,16 +778,30 @@ mod tests {
         let unit = units.iter().find(|u| u.text.contains("important")).unwrap();
         let edits = unit.apply("Das ist ein sehr wichtiger Satz und mehr.");
         let joined: String = edits.iter().map(|(_, t)| t.as_str()).collect();
-        assert_eq!(joined.split_whitespace().collect::<Vec<_>>().join(" "), "Das ist ein sehr wichtiger Satz und mehr.");
+        assert_eq!(
+            joined.split_whitespace().collect::<Vec<_>>().join(" "),
+            "Das ist ein sehr wichtiger Satz und mehr."
+        );
         // Nothing is lost and no marker text leaks.
         assert!(!joined.contains('{'));
     }
 
     #[test]
     fn marker_parsing_rejects_damaged_output() {
-        assert_eq!(split_markers("{1}a{/1}{2}b{/2}", 2), Some(vec!["a".to_string(), "b".to_string()]));
-        assert_eq!(split_markers("{1}a{/1} y {2}b{/2} z", 2), Some(vec!["a y ".to_string(), "b z".to_string()]), "text between and after the markers stays with the span before it");
-        assert_eq!(split_markers("x {1}a{/1}{2}b{/2}", 2), None, "text before the first marker is not guessed at");
+        assert_eq!(
+            split_markers("{1}a{/1}{2}b{/2}", 2),
+            Some(vec!["a".to_string(), "b".to_string()])
+        );
+        assert_eq!(
+            split_markers("{1}a{/1} y {2}b{/2} z", 2),
+            Some(vec!["a y ".to_string(), "b z".to_string()]),
+            "text between and after the markers stays with the span before it"
+        );
+        assert_eq!(
+            split_markers("x {1}a{/1}{2}b{/2}", 2),
+            None,
+            "text before the first marker is not guessed at"
+        );
         assert_eq!(split_markers("{1}a{/1}", 2), None);
         assert_eq!(split_markers("{2}b{/2}{1}a{/1}", 2), None, "out of order");
         assert_eq!(split_markers("{1}a{2}{/1}b{/2}", 2), None);
@@ -661,7 +813,10 @@ mod tests {
         let units = plan(&scan);
         let unit = units.iter().find(|u| u.text.contains("important")).unwrap();
         let edits = unit.apply("{1}Das ist ein {/1}{2}sehr wichtiger{/2}{3} , Satz.{/3}");
-        assert_eq!(edits.iter().map(|(_, t)| t.as_str()).collect::<String>(), "Das ist ein sehr wichtiger, Satz.");
+        assert_eq!(
+            edits.iter().map(|(_, t)| t.as_str()).collect::<String>(),
+            "Das ist ein sehr wichtiger, Satz."
+        );
     }
 
     #[test]

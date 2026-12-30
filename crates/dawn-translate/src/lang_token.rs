@@ -14,9 +14,14 @@ use ct2rs::tokenizers::sentencepiece::Tokenizer as Spm;
 /// The `>>xxx<<` tokens in a converted model's vocabulary.
 pub fn language_tokens(model_dir: &Path) -> HashSet<String> {
     for name in ["shared_vocabulary.json", "source_vocabulary.json"] {
-        let Ok(text) = std::fs::read_to_string(model_dir.join(name)) else { continue };
+        let Ok(text) = std::fs::read_to_string(model_dir.join(name)) else {
+            continue;
+        };
         if let Ok(tokens) = serde_json::from_str::<Vec<String>>(&text) {
-            return tokens.into_iter().filter(|t| t.starts_with(">>") && t.ends_with("<<")).collect();
+            return tokens
+                .into_iter()
+                .filter(|t| t.starts_with(">>") && t.ends_with("<<"))
+                .collect();
         }
     }
     HashSet::new()
@@ -26,7 +31,10 @@ pub fn language_tokens(model_dir: &Path) -> HashSet<String> {
 ///
 /// Returns the token and the rest of the text; `(None, input)` when there is no leading token
 /// or it is not a vocabulary token (then it stays part of the text).
-pub fn split_language_token<'a>(input: &'a str, known: &HashSet<String>) -> (Option<&'a str>, &'a str) {
+pub fn split_language_token<'a>(
+    input: &'a str,
+    known: &HashSet<String>,
+) -> (Option<&'a str>, &'a str) {
     if let Some(rest) = input.strip_prefix(">>") {
         if let Some(end) = rest.find("<<") {
             let token = &input[..end + 4];
@@ -47,7 +55,10 @@ pub struct LangTokenizer {
 impl LangTokenizer {
     /// Open `source.spm` / `target.spm` and read the language tokens from the model folder.
     pub fn open(model_dir: &Path) -> anyhow::Result<Self> {
-        Ok(Self { spm: Spm::new(model_dir)?, known: language_tokens(model_dir) })
+        Ok(Self {
+            spm: Spm::new(model_dir)?,
+            known: language_tokens(model_dir),
+        })
     }
 }
 
@@ -75,26 +86,48 @@ mod tests {
     #[test]
     fn a_known_leading_token_is_split_off_as_one_token() {
         let k = known(&[">>urd<<", ">>jpn<<"]);
-        assert_eq!(split_language_token(">>urd<< Good morning!", &k), (Some(">>urd<<"), "Good morning!"));
-        assert_eq!(split_language_token(">>jpn<<Hello", &k), (Some(">>jpn<<"), "Hello"));
+        assert_eq!(
+            split_language_token(">>urd<< Good morning!", &k),
+            (Some(">>urd<<"), "Good morning!")
+        );
+        assert_eq!(
+            split_language_token(">>jpn<<Hello", &k),
+            (Some(">>jpn<<"), "Hello")
+        );
     }
 
     #[test]
     fn unknown_or_missing_tokens_stay_part_of_the_text() {
         let k = known(&[">>urd<<"]);
         // Not a vocabulary token: the plain-text path (older models) keeps working.
-        assert_eq!(split_language_token(">>ara<< Hello", &k), (None, ">>ara<< Hello"));
-        assert_eq!(split_language_token("Hello >>urd<< there", &k), (None, "Hello >>urd<< there"));
+        assert_eq!(
+            split_language_token(">>ara<< Hello", &k),
+            (None, ">>ara<< Hello")
+        );
+        assert_eq!(
+            split_language_token("Hello >>urd<< there", &k),
+            (None, "Hello >>urd<< there")
+        );
         assert_eq!(split_language_token("Hello", &k), (None, "Hello"));
-        assert_eq!(split_language_token(">>urd Hello", &k), (None, ">>urd Hello"));
-        assert_eq!(split_language_token("anything", &HashSet::new()), (None, "anything"));
+        assert_eq!(
+            split_language_token(">>urd Hello", &k),
+            (None, ">>urd Hello")
+        );
+        assert_eq!(
+            split_language_token("anything", &HashSet::new()),
+            (None, "anything")
+        );
     }
 
     #[test]
     fn reads_language_tokens_from_the_converted_vocabulary() {
         let dir = std::env::temp_dir().join(format!("dawn-langtok-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
-        std::fs::write(dir.join("shared_vocabulary.json"), r#"["<unk>", ">>urd<<", "▁Hello", ">>hin<<", ">>not a token"]"#).unwrap();
+        std::fs::write(
+            dir.join("shared_vocabulary.json"),
+            r#"["<unk>", ">>urd<<", "▁Hello", ">>hin<<", ">>not a token"]"#,
+        )
+        .unwrap();
         let tokens = language_tokens(&dir);
         assert_eq!(tokens, known(&[">>urd<<", ">>hin<<"]));
         assert!(language_tokens(&dir.join("missing")).is_empty());

@@ -3,7 +3,13 @@
 //! it has been there a while.
 
 fn norm(s: &str) -> Vec<char> {
-    s.split_whitespace().collect::<Vec<_>>().join(" ").to_lowercase().chars().take(300).collect()
+    s.split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+        .to_lowercase()
+        .chars()
+        .take(300)
+        .collect()
 }
 
 /// The edit distance of two texts, ignoring case and spacing differences (long texts: their first 300 characters), and the
@@ -15,7 +21,11 @@ fn edits(a: &str, b: &str) -> (usize, usize) {
     for (i, ca) in a.iter().enumerate() {
         let mut cur = vec![i + 1];
         for (j, cb) in b.iter().enumerate() {
-            cur.push((prev[j] + usize::from(ca != cb)).min(prev[j + 1] + 1).min(cur[j] + 1));
+            cur.push(
+                (prev[j] + usize::from(ca != cb))
+                    .min(prev[j + 1] + 1)
+                    .min(cur[j] + 1),
+            );
         }
         prev = cur;
     }
@@ -43,7 +53,12 @@ pub fn nearly_same(a: &str, b: &str) -> bool {
 fn same_screen(a: &str, b: &str) -> bool {
     let lines = |s: &str| s.lines().filter(|l| !l.trim().is_empty()).count();
     lines(a) == lines(b)
-        && a.lines().filter(|l| !l.trim().is_empty()).zip(b.lines().filter(|l| !l.trim().is_empty())).all(|(x, y)| x.split_whitespace().count() == y.split_whitespace().count() && nearly_same(x, y))
+        && a.lines()
+            .filter(|l| !l.trim().is_empty())
+            .zip(b.lines().filter(|l| !l.trim().is_empty()))
+            .all(|(x, y)| {
+                x.split_whitespace().count() == y.split_whitespace().count() && nearly_same(x, y)
+            })
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -73,7 +88,14 @@ pub struct Stabilizer {
 
 impl Default for Stabilizer {
     fn default() -> Self {
-        Self { last_read: None, same_reads: 0, unsettled_since: None, emitted: None, timeout_ms: 1500, empty_reads: 0 }
+        Self {
+            last_read: None,
+            same_reads: 0,
+            unsettled_since: None,
+            emitted: None,
+            timeout_ms: 1500,
+            empty_reads: 0,
+        }
     }
 }
 
@@ -97,7 +119,11 @@ impl Stabilizer {
         }
         self.last_read = Some(text.to_string());
 
-        if self.emitted.as_deref().is_some_and(|done| same_screen(done, text)) {
+        if self
+            .emitted
+            .as_deref()
+            .is_some_and(|done| same_screen(done, text))
+        {
             self.unsettled_since = None;
             return Verdict::Wait;
         }
@@ -112,7 +138,10 @@ impl Stabilizer {
 
     /// Start over (the region moved, the language changed).
     pub fn reset(&mut self) {
-        *self = Self { timeout_ms: self.timeout_ms, ..Self::default() };
+        *self = Self {
+            timeout_ms: self.timeout_ms,
+            ..Self::default()
+        };
     }
 }
 
@@ -122,7 +151,11 @@ mod tests {
 
     fn run(reads: &[&str], step: u64) -> Vec<Verdict> {
         let mut s = Stabilizer::default();
-        reads.iter().enumerate().map(|(i, r)| s.observe(i as u64 * step, r)).collect()
+        reads
+            .iter()
+            .enumerate()
+            .map(|(i, r)| s.observe(i as u64 * step, r))
+            .collect()
     }
 
     #[test]
@@ -136,15 +169,35 @@ mod tests {
 
     #[test]
     fn text_that_builds_up_word_by_word_is_passed_on_once_it_stops_changing() {
-        let out = run(&["The", "The quick", "The quick brown", "The quick brown fox", "The quick brown fox", "The quick brown fox"], 400);
-        assert_eq!(out[..4], [Verdict::Wait, Verdict::Wait, Verdict::Wait, Verdict::Wait]);
+        let out = run(
+            &[
+                "The",
+                "The quick",
+                "The quick brown",
+                "The quick brown fox",
+                "The quick brown fox",
+                "The quick brown fox",
+            ],
+            400,
+        );
+        assert_eq!(
+            out[..4],
+            [Verdict::Wait, Verdict::Wait, Verdict::Wait, Verdict::Wait]
+        );
         assert_eq!(out[4], Verdict::Stable("The quick brown fox".into()));
         assert_eq!(out[5], Verdict::Wait, "once only");
     }
 
     #[test]
     fn a_one_letter_ocr_difference_does_not_count_as_a_change() {
-        let out = run(&["We went to the market", "We went to the rnarket", "We went to the market"], 400);
+        let out = run(
+            &[
+                "We went to the market",
+                "We went to the rnarket",
+                "We went to the market",
+            ],
+            400,
+        );
         assert!(matches!(out[1], Verdict::Stable(_)), "{out:?}");
         assert_eq!(out[2], Verdict::Wait);
     }
@@ -152,7 +205,13 @@ mod tests {
     #[test]
     fn text_that_never_settles_is_passed_on_after_the_timeout() {
         // Moving video behind the captions makes every read a bit different.
-        let reads = ["Coming up next", "Coming up nex", "Coming up next t", "Coming up next", "Coming up next"];
+        let reads = [
+            "Coming up next",
+            "Coming up nex",
+            "Coming up next t",
+            "Coming up next",
+            "Coming up next",
+        ];
         let mut s = Stabilizer::default();
         let mut got = None;
         for (i, r) in reads.iter().enumerate() {
@@ -166,7 +225,10 @@ mod tests {
 
     #[test]
     fn a_short_word_added_below_many_lines_is_noticed() {
-        let above = (0..12).map(|i| format!("line number {i} of a long caption area")).collect::<Vec<_>>().join("\n");
+        let above = (0..12)
+            .map(|i| format!("line number {i} of a long caption area"))
+            .collect::<Vec<_>>()
+            .join("\n");
         let mut s = Stabilizer::default();
         let first = format!("{above}\nand now");
         s.observe(0, &first);
@@ -178,9 +240,16 @@ mod tests {
 
     #[test]
     fn a_caption_that_grows_without_a_pause_is_passed_on_every_timeout() {
-        let words = "one two three four five six seven eight nine ten eleven twelve thirteen fourteen".split(' ').collect::<Vec<_>>();
+        let words =
+            "one two three four five six seven eight nine ten eleven twelve thirteen fourteen"
+                .split(' ')
+                .collect::<Vec<_>>();
         let mut s = Stabilizer::default();
-        let passed: Vec<u64> = (1..=words.len()).map(|n| (n as u64 * 400, words[..n].join(" "))).filter(|(at, text)| matches!(s.observe(*at, text), Verdict::Stable(_))).map(|(at, _)| at).collect();
+        let passed: Vec<u64> = (1..=words.len())
+            .map(|n| (n as u64 * 400, words[..n].join(" ")))
+            .filter(|(at, text)| matches!(s.observe(*at, text), Verdict::Stable(_)))
+            .map(|(at, _)| at)
+            .collect();
         assert!(passed.len() >= 2 && passed[0] <= 2400, "{passed:?}");
     }
 
@@ -193,12 +262,23 @@ mod tests {
             s.observe(at, t)
         };
         feed(&mut s, "First line");
-        assert_eq!(feed(&mut s, "First line"), Verdict::Stable("First line".into()));
+        assert_eq!(
+            feed(&mut s, "First line"),
+            Verdict::Stable("First line".into())
+        );
         assert_eq!(feed(&mut s, "First line"), Verdict::Wait);
-        assert_eq!(feed(&mut s, ""), Verdict::Wait, "one empty read can be a missed frame");
+        assert_eq!(
+            feed(&mut s, ""),
+            Verdict::Wait,
+            "one empty read can be a missed frame"
+        );
         assert_eq!(feed(&mut s, ""), Verdict::Cleared);
         assert_eq!(feed(&mut s, ""), Verdict::Wait, "reported once");
         feed(&mut s, "First line");
-        assert_eq!(feed(&mut s, "First line"), Verdict::Stable("First line".into()), "the same words again after a gap are new");
+        assert_eq!(
+            feed(&mut s, "First line"),
+            Verdict::Stable("First line".into()),
+            "the same words again after a gap are new"
+        );
     }
 }

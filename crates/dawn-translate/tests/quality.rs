@@ -42,12 +42,23 @@ const GERMAN: [&str; 10] = [
 ];
 
 fn engine(languages: &[&str]) -> Ct2Engine {
-    let root: PathBuf = std::env::temp_dir().join(format!("dawn-quality-store-{}", std::process::id()));
+    let root: PathBuf =
+        std::env::temp_dir().join(format!("dawn-quality-store-{}", std::process::id()));
     let store = ModelStore::new(root);
     let catalog = Arc::new(Catalog::bundled());
     let cancel = AtomicBool::new(false);
     for code in languages {
-        store.install_language(&catalog, code, &InstallOptions { proxy: None, cancel: &cancel }, &mut |_| {}).unwrap_or_else(|e| panic!("install {code}: {e}"));
+        store
+            .install_language(
+                &catalog,
+                code,
+                &InstallOptions {
+                    proxy: None,
+                    cancel: &cancel,
+                },
+                &mut |_| {},
+            )
+            .unwrap_or_else(|e| panic!("install {code}: {e}"));
     }
     Ct2Engine::new(store, catalog, &Ct2Options::default())
 }
@@ -69,7 +80,9 @@ fn quality_dump() {
         for (i, sentence) in sentences.iter().enumerate() {
             // One sentence per request, so batching can never explain a difference.
             engine.clear_cache();
-            let out = engine.translate_detailed(sentence, from, to, &cancel).unwrap();
+            let out = engine
+                .translate_detailed(sentence, from, to, &cancel)
+                .unwrap();
             println!("Q|{label}|{:02}|{sentence}|{}", i + 1, out.text);
         }
     }
@@ -81,18 +94,43 @@ fn quality_dump() {
 fn cpu_report() {
     #[cfg(target_arch = "x86_64")]
     {
-        println!("CPU sse4.1={} avx={} avx2={} fma={} avx512f={} avx512bw={} avx512vl={} avx512vnni={}",
-            is_x86_feature_detected!("sse4.1"), is_x86_feature_detected!("avx"), is_x86_feature_detected!("avx2"), is_x86_feature_detected!("fma"),
-            is_x86_feature_detected!("avx512f"), is_x86_feature_detected!("avx512bw"), is_x86_feature_detected!("avx512vl"), is_x86_feature_detected!("avx512vnni"));
+        println!(
+            "CPU sse4.1={} avx={} avx2={} fma={} avx512f={} avx512bw={} avx512vl={} avx512vnni={}",
+            is_x86_feature_detected!("sse4.1"),
+            is_x86_feature_detected!("avx"),
+            is_x86_feature_detected!("avx2"),
+            is_x86_feature_detected!("fma"),
+            is_x86_feature_detected!("avx512f"),
+            is_x86_feature_detected!("avx512bw"),
+            is_x86_feature_detected!("avx512vl"),
+            is_x86_feature_detected!("avx512vnni")
+        );
     }
-    println!("CT2_FORCE_CPU_ISA = {:?}", std::env::var("CT2_FORCE_CPU_ISA").ok());
+    println!(
+        "CT2_FORCE_CPU_ISA = {:?}",
+        std::env::var("CT2_FORCE_CPU_ISA").ok()
+    );
     // CTranslate2 logs the ISA it selected at info level when the first model loads.
     ct2rs::set_log_level(ct2rs::LogLevel::Info);
     let engine = engine(&["de"]);
     let cancel = AtomicBool::new(false);
     let t = Instant::now();
-    let out = engine.translate_detailed("Good morning! How did you sleep last night?", "en", "de", &cancel).unwrap();
+    let out = engine
+        .translate_detailed(
+            "Good morning! How did you sleep last night?",
+            "en",
+            "de",
+            &cancel,
+        )
+        .unwrap();
     println!("SMOKE|{}|{} ms", out.text, t.elapsed().as_millis());
-    let out = engine.translate_detailed("Das neue Software-Update behebt mehrere Sicherheitsprobleme.", "de", "en", &cancel).unwrap();
+    let out = engine
+        .translate_detailed(
+            "Das neue Software-Update behebt mehrere Sicherheitsprobleme.",
+            "de",
+            "en",
+            &cancel,
+        )
+        .unwrap();
     println!("SMOKE|{}", out.text);
 }

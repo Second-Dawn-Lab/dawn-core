@@ -183,7 +183,10 @@ impl Model {
 
     /// The language token to put in front of source sentences when translating into `to`.
     pub fn target_token(&self, to: &str) -> Option<&str> {
-        self.target_tokens.get(to).map(String::as_str).or(self.prefix.as_deref())
+        self.target_tokens
+            .get(to)
+            .map(String::as_str)
+            .or(self.prefix.as_deref())
     }
 
     /// How many directions it covers; a smaller number means a more specialized model.
@@ -194,7 +197,14 @@ impl Model {
 
 impl Default for Catalog {
     fn default() -> Self {
-        Self { version: 2, hub: "en".into(), models: vec![], languages: vec![], dictionaries: vec![], llms: vec![] }
+        Self {
+            version: 2,
+            hub: "en".into(),
+            models: vec![],
+            languages: vec![],
+            dictionaries: vec![],
+            llms: vec![],
+        }
     }
 }
 
@@ -246,7 +256,9 @@ impl Catalog {
 
     /// The models a language needs (ids that are not in the catalog are skipped).
     pub fn language_models(&self, code: &str) -> Vec<&Model> {
-        self.language(code).map(|l| l.models.iter().filter_map(|id| self.model(id)).collect()).unwrap_or_default()
+        self.language(code)
+            .map(|l| l.models.iter().filter_map(|id| self.model(id)).collect())
+            .unwrap_or_default()
     }
 
     /// Models that can translate `from -> to`, most specialized first.
@@ -258,12 +270,17 @@ impl Catalog {
 
     /// The first language that lists this model (used to name what to repair).
     pub fn language_for_model(&self, id: &str) -> Option<&Language> {
-        self.languages.iter().find(|l| l.models.iter().any(|m| m == id))
+        self.languages
+            .iter()
+            .find(|l| l.models.iter().any(|m| m == id))
     }
 
     /// Download size of all of a language's models, ignoring what is already installed.
     pub fn total_size(&self, code: &str) -> u64 {
-        self.language_models(code).iter().map(|m| m.size_bytes).sum()
+        self.language_models(code)
+            .iter()
+            .map(|m| m.size_bytes)
+            .sum()
     }
 }
 
@@ -298,7 +315,10 @@ mod tests {
         assert_eq!(catalog.language("de").unwrap().native_name, "Deutsch");
         assert_eq!(catalog.total_size("de"), 150);
         // Urdu and Hindi list the same two models.
-        assert_eq!(catalog.language("ur").unwrap().models, catalog.language("hi").unwrap().models);
+        assert_eq!(
+            catalog.language("ur").unwrap().models,
+            catalog.language("hi").unwrap().models
+        );
         assert_eq!(catalog.total_size("ur"), 500);
         assert!(!catalog.language("de").unwrap().beta);
         assert!(catalog.language("ur").unwrap().beta);
@@ -319,7 +339,14 @@ mod tests {
     #[test]
     fn finds_models_by_direction_most_specialized_first() {
         let catalog = Catalog::from_json(SAMPLE).unwrap();
-        assert_eq!(catalog.models_serving("de", "ur").iter().map(|m| m.id.as_str()).collect::<Vec<_>>(), vec!["inc"]);
+        assert_eq!(
+            catalog
+                .models_serving("de", "ur")
+                .iter()
+                .map(|m| m.id.as_str())
+                .collect::<Vec<_>>(),
+            vec!["inc"]
+        );
         assert_eq!(catalog.models_serving("en", "de")[0].id, "en-de");
         assert!(catalog.models_serving("de", "fr").is_empty());
     }
@@ -332,7 +359,10 @@ mod tests {
         assert_eq!(inc.target_token("hi"), Some(">>hin<<"));
         assert_eq!(catalog.model("en-de").unwrap().target_token("de"), None);
 
-        let single = Model { prefix: Some(">>ara<<".into()), ..catalog.model("en-de").unwrap().clone() };
+        let single = Model {
+            prefix: Some(">>ara<<".into()),
+            ..catalog.model("en-de").unwrap().clone()
+        };
         assert_eq!(single.target_token("ar"), Some(">>ara<<"));
     }
 
@@ -351,14 +381,30 @@ mod tests {
         for lang in &catalog.languages {
             assert!(!lang.models.is_empty(), "{} has no models", lang.code);
             for id in &lang.models {
-                assert!(catalog.model(id).is_some(), "{} lists unknown model {id}", lang.code);
+                assert!(
+                    catalog.model(id).is_some(),
+                    "{} lists unknown model {id}",
+                    lang.code
+                );
             }
             // Every language can be translated to and from English.
-            assert!(!catalog.models_serving("en", &lang.code).is_empty(), "nothing translates en->{}", lang.code);
-            assert!(!catalog.models_serving(&lang.code, "en").is_empty(), "nothing translates {}->en", lang.code);
+            assert!(
+                !catalog.models_serving("en", &lang.code).is_empty(),
+                "nothing translates en->{}",
+                lang.code
+            );
+            assert!(
+                !catalog.models_serving(&lang.code, "en").is_empty(),
+                "nothing translates {}->en",
+                lang.code
+            );
         }
         for m in &catalog.models {
-            assert!(!m.sources.is_empty() && !m.targets.is_empty(), "{} serves nothing", m.id);
+            assert!(
+                !m.sources.is_empty() && !m.targets.is_empty(),
+                "{} serves nothing",
+                m.id
+            );
         }
     }
 
@@ -372,11 +418,27 @@ mod tests {
             assert!(!m.urls.is_empty(), "{} has no url", m.id);
             for url in &m.urls {
                 assert!(url.starts_with("https://"), "{}: {url} is not https", m.id);
-                assert!(!url.contains("/resolve/main/") && !url.contains("/releases/latest/"), "{}: {url} is not pinned", m.id);
+                assert!(
+                    !url.contains("/resolve/main/") && !url.contains("/releases/latest/"),
+                    "{}: {url} is not pinned",
+                    m.id
+                );
                 if let Some(rest) = url.strip_prefix("https://huggingface.co/") {
-                    let commit = rest.split("/resolve/").nth(1).and_then(|r| r.split('/').next()).unwrap_or("");
-                    assert!(commit.len() == 40 && commit.bytes().all(|b| b.is_ascii_hexdigit()), "{}: {url} lacks a commit hash", m.id);
-                    assert!(url.ends_with(&format!("/{}.zip", m.id)), "{}: {url} names another file", m.id);
+                    let commit = rest
+                        .split("/resolve/")
+                        .nth(1)
+                        .and_then(|r| r.split('/').next())
+                        .unwrap_or("");
+                    assert!(
+                        commit.len() == 40 && commit.bytes().all(|b| b.is_ascii_hexdigit()),
+                        "{}: {url} lacks a commit hash",
+                        m.id
+                    );
+                    assert!(
+                        url.ends_with(&format!("/{}.zip", m.id)),
+                        "{}: {url} names another file",
+                        m.id
+                    );
                 }
             }
         }
@@ -388,25 +450,68 @@ mod tests {
     fn bundled_llm_packs_are_pinned_checksummed_and_permissively_licensed() {
         let catalog = Catalog::bundled();
         assert!(catalog.llm_runtime().is_some(), "the runtime is listed");
-        assert!(!catalog.llm_models().is_empty(), "at least one model is listed");
-        assert!(catalog.llm_models().iter().any(|p| p.tier == "recommended"), "a recommended model is the default");
-        assert_eq!(catalog.llm_models().iter().filter(|p| p.tier == "writing").count(), 1, "one writing model");
+        assert!(
+            !catalog.llm_models().is_empty(),
+            "at least one model is listed"
+        );
+        assert!(
+            catalog.llm_models().iter().any(|p| p.tier == "recommended"),
+            "a recommended model is the default"
+        );
+        assert_eq!(
+            catalog
+                .llm_models()
+                .iter()
+                .filter(|p| p.tier == "writing")
+                .count(),
+            1,
+            "one writing model"
+        );
         for p in &catalog.llms {
-            assert!(["MIT", "Apache-2.0"].contains(&p.license.as_str()), "{}: license {}", p.id, p.license);
+            assert!(
+                ["MIT", "Apache-2.0"].contains(&p.license.as_str()),
+                "{}: license {}",
+                p.id,
+                p.license
+            );
             assert_eq!(p.sha256.len(), 64, "{}", p.id);
-            assert!(p.size_bytes > 0 && !p.file.is_empty() && !p.attribution.is_empty(), "{}", p.id);
+            assert!(
+                p.size_bytes > 0 && !p.file.is_empty() && !p.attribution.is_empty(),
+                "{}",
+                p.id
+            );
             assert!(p.kind == "llm" || p.kind == "llm-runtime", "{}", p.id);
             if !p.is_runtime() {
-                assert!(p.file.ends_with(".gguf") && p.ram_bytes > p.size_bytes, "{}: a model needs more memory than its file", p.id);
+                assert!(
+                    p.file.ends_with(".gguf") && p.ram_bytes > p.size_bytes,
+                    "{}: a model needs more memory than its file",
+                    p.id
+                );
             }
             for url in &p.urls {
                 assert!(url.starts_with("https://"), "{}: {url}", p.id);
-                assert!(!url.contains("/resolve/main/") && !url.contains("/releases/latest/"), "{}: {url} is not pinned", p.id);
+                assert!(
+                    !url.contains("/resolve/main/") && !url.contains("/releases/latest/"),
+                    "{}: {url} is not pinned",
+                    p.id
+                );
                 if let Some(rest) = url.strip_prefix("https://huggingface.co/") {
-                    let commit = rest.split("/resolve/").nth(1).and_then(|r| r.split('/').next()).unwrap_or("");
-                    assert!(commit.len() == 40 && commit.bytes().all(|b| b.is_ascii_hexdigit()), "{}: {url} lacks a commit hash", p.id);
+                    let commit = rest
+                        .split("/resolve/")
+                        .nth(1)
+                        .and_then(|r| r.split('/').next())
+                        .unwrap_or("");
+                    assert!(
+                        commit.len() == 40 && commit.bytes().all(|b| b.is_ascii_hexdigit()),
+                        "{}: {url} lacks a commit hash",
+                        p.id
+                    );
                     // A model is the file itself; the runtime is the zip that holds its executable.
-                    let name = if p.is_runtime() { ".zip" } else { p.file.as_str() };
+                    let name = if p.is_runtime() {
+                        ".zip"
+                    } else {
+                        p.file.as_str()
+                    };
                     assert!(url.ends_with(name), "{}: {url} names another file", p.id);
                 }
             }
@@ -414,13 +519,36 @@ mod tests {
         // Every pack is mirrored first (pinned to a commit of our own repository) with the original as the fallback.
         for p in &catalog.llms {
             assert_eq!(p.urls.len(), 2, "{}", p.id);
-            assert!(p.urls[0].starts_with("https://huggingface.co/Second-Dawn-Lab/owll-quality-packs/resolve/"), "{}: mirror first", p.id);
-            assert!(!p.urls[1].contains("Second-Dawn-Lab"), "{}: the original is the fallback", p.id);
+            assert!(
+                p.urls[0].starts_with(
+                    "https://huggingface.co/Second-Dawn-Lab/owll-quality-packs/resolve/"
+                ),
+                "{}: mirror first",
+                p.id
+            );
+            assert!(
+                !p.urls[1].contains("Second-Dawn-Lab"),
+                "{}: the original is the fallback",
+                p.id
+            );
         }
         // A model that writes garbage in a language is not asked to polish it (Phi-4 mini and Urdu).
-        let phi = catalog.llm("phi-4-mini-q4km").expect("the Phi-4 mini entry");
-        assert!(phi.covers("de") && phi.covers("ja") && !phi.covers("ur") && !phi.covers("hi") && !phi.covers("ar"));
-        assert!(catalog.llm("hy-mt2-1.8b-q4km").unwrap().covers("ur"), "an empty list means every language");
+        let phi = catalog
+            .llm("phi-4-mini-q4km")
+            .expect("the Phi-4 mini entry");
+        assert!(
+            phi.covers("de")
+                && phi.covers("ja")
+                && !phi.covers("ur")
+                && !phi.covers("hi")
+                && !phi.covers("ar")
+                && !phi.covers("uk"),
+            "Phi-4 mini did not fix or restyle Ukrainian text in our tests"
+        );
+        assert!(
+            catalog.llm("hy-mt2-1.8b-q4km").unwrap().covers("ur"),
+            "an empty list means every language"
+        );
         // Language models never appear among the translation models.
         assert!(catalog.model("hy-mt2-1.8b-q4km").is_none());
     }
@@ -428,15 +556,24 @@ mod tests {
     #[test]
     fn dictionaries_cover_a_pair_in_either_order_and_are_not_translation_models() {
         let catalog = Catalog::bundled();
-        let en_de = catalog.dictionary_for("en", "de").expect("the German-English dictionary");
+        let en_de = catalog
+            .dictionary_for("en", "de")
+            .expect("the German-English dictionary");
         assert_eq!(en_de.id, "de-en");
         assert!(en_de.covers("en", "de") && !en_de.covers("en", "fr") && !en_de.covers("en", "en"));
         assert!(en_de.license.starts_with("CC-BY-SA"), "{}", en_de.license);
-        assert!(en_de.attribution.contains("Wiktionary") && en_de.attribution.contains("kaikki.org"), "{}", en_de.attribution);
+        assert!(
+            en_de.attribution.contains("Wiktionary") && en_de.attribution.contains("kaikki.org"),
+            "{}",
+            en_de.attribution
+        );
         // A dictionary is never listed among the models a language needs.
         assert!(catalog.model(&en_de.id).is_none());
         let model = en_de.as_model();
-        assert_eq!((model.sha256.as_str(), model.size_bytes), (en_de.sha256.as_str(), en_de.size_bytes));
+        assert_eq!(
+            (model.sha256.as_str(), model.size_bytes),
+            (en_de.sha256.as_str(), en_de.size_bytes)
+        );
     }
 
     /// Same rule as for the translation packs: https, and on Hugging Face a commit hash, never a moving ref.
@@ -444,26 +581,82 @@ mod tests {
     fn dictionary_urls_are_https_and_pinned_to_a_commit() {
         let catalog = Catalog::bundled();
         for d in &catalog.dictionaries {
-            assert!(!d.urls.is_empty() && d.sha256.len() == 64, "{} is not published", d.id);
+            assert!(
+                !d.urls.is_empty() && d.sha256.len() == 64,
+                "{} is not published",
+                d.id
+            );
             for url in &d.urls {
-                assert!(url.starts_with("https://") && !url.contains("/resolve/main/"), "{}: {url}", d.id);
+                assert!(
+                    url.starts_with("https://") && !url.contains("/resolve/main/"),
+                    "{}: {url}",
+                    d.id
+                );
                 if let Some(rest) = url.strip_prefix("https://huggingface.co/") {
-                    let commit = rest.split("/resolve/").nth(1).and_then(|r| r.split('/').next()).unwrap_or("");
-                    assert!(commit.len() == 40 && commit.bytes().all(|b| b.is_ascii_hexdigit()), "{}: {url} lacks a commit hash", d.id);
-                    assert!(url.ends_with(&format!("/{}.zip", d.id)) || url.ends_with(&format!("/dictionary-{}.zip", d.id)), "{}: {url} names another file", d.id);
+                    let commit = rest
+                        .split("/resolve/")
+                        .nth(1)
+                        .and_then(|r| r.split('/').next())
+                        .unwrap_or("");
+                    assert!(
+                        commit.len() == 40 && commit.bytes().all(|b| b.is_ascii_hexdigit()),
+                        "{}: {url} lacks a commit hash",
+                        d.id
+                    );
+                    assert!(
+                        url.ends_with(&format!("/{}.zip", d.id))
+                            || url.ends_with(&format!("/dictionary-{}.zip", d.id)),
+                        "{}: {url} names another file",
+                        d.id
+                    );
                 }
             }
         }
+    }
+
+    /// Ukrainian is a full language: two direct models (the small Opus-MT pair answered in Russian and is not used), the target
+    /// token for English to Ukrainian, a dictionary, and the Quality mode models that write it.
+    #[test]
+    fn ukrainian_is_a_full_language() {
+        let catalog = Catalog::bundled();
+        let uk = catalog.language("uk").expect("Ukrainian is in the catalog");
+        assert_eq!((uk.name.as_str(), uk.native_name.as_str(), uk.beta), ("Ukrainian", "Українська", false));
+        let to = catalog.models_serving("en", "uk");
+        assert_eq!(to.len(), 1, "{to:?}");
+        assert_eq!(to[0].id, "opus-mt-tc-big-en-zle-ct2-int8");
+        assert_eq!(to[0].prefix.as_deref(), Some(">>ukr<<"), "the big model writes several Slavic languages and needs the token");
+        let from = catalog.models_serving("uk", "en");
+        assert_eq!(from.len(), 1, "{from:?}");
+        assert_eq!(from[0].id, "opus-mt-tc-bible-big-sla-en-ct2-int8");
+        // Both are permissive, and the small models are not listed.
+        assert!(to[0].license == "CC-BY-4.0" && from[0].license == "Apache-2.0");
+        assert!(catalog.model("opus-mt-en-uk-ct2-int8").is_none() && catalog.model("opus-mt-uk-en-ct2-int8").is_none());
+        // German and Ukrainian go through English, both ways.
+        assert!(catalog.models_serving("de", "uk").is_empty() && catalog.models_serving("uk", "de").is_empty());
+        let dictionary = catalog.dictionary_for("uk", "en").expect("a Ukrainian dictionary");
+        assert_eq!(dictionary.id, "en-uk");
+        assert!(dictionary.entries > 30_000 && !dictionary.beta);
+        // Quality mode: the two translation models polish Ukrainian; Phi-4 mini (the writing model) is not used for it, and the Write
+        // tab then takes a translation model.
+        assert!(catalog.llm("hy-mt2-1.8b-q4km").unwrap().covers("uk"));
+        assert!(catalog.llm("index-translate-2b-q4km").unwrap().covers("uk"));
+        assert!(!catalog.llm("phi-4-mini-q4km").unwrap().covers("uk"));
     }
 
     #[test]
     fn urdu_japanese_and_the_indo_aryan_languages_are_beta() {
         let catalog = Catalog::bundled();
         for code in ["ur", "ja", "hi", "pa", "bn"] {
-            assert!(catalog.language(code).is_some_and(|l| l.beta), "{code} should be beta");
+            assert!(
+                catalog.language(code).is_some_and(|l| l.beta),
+                "{code} should be beta"
+            );
         }
         for code in ["de", "fr", "es"] {
-            assert!(catalog.language(code).is_some_and(|l| !l.beta), "{code} should not be beta");
+            assert!(
+                catalog.language(code).is_some_and(|l| !l.beta),
+                "{code} should not be beta"
+            );
         }
     }
 }

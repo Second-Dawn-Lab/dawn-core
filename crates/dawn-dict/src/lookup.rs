@@ -34,6 +34,11 @@ pub fn clean_word(word: &str) -> &str {
     word.trim_matches(|c: char| !(c.is_alphanumeric()))
 }
 
+/// The same word with every kind of apostrophe written as the plain one.
+fn straight_apostrophes(word: &str) -> String {
+    word.chars().map(|c| if matches!(c, '\u{2019}' | '\u{02BC}' | '\u{2018}' | '\u{2032}' | '\u{00B4}' | '`') { '\'' } else { c }).collect()
+}
+
 /// Edit distance, giving up above `limit` (returns `limit + 1`).
 pub(crate) fn distance(a: &[char], b: &[char], limit: usize) -> usize {
     if a.len().abs_diff(b.len()) > limit {
@@ -66,6 +71,16 @@ impl Dict {
             return Ok(Lookup::default());
         }
         let mut found: Vec<(u32, bool)> = self.postings(word);
+        // Text is full of typographic apostrophes (Ukrainian "п’ятниця", English "don’t"); the packs spell them as a plain one.
+        let plain;
+        let mut word = word;
+        if found.is_empty() {
+            plain = straight_apostrophes(word);
+            if plain != word {
+                found = self.postings(&plain);
+                word = &plain;
+            }
+        }
         // German "ß" is written "ss" in Swiss spelling and by keyboards without it.
         if found.is_empty() && word.contains("ss") {
             found = self.postings(&word.replace("ss", "\u{df}"));
@@ -75,14 +90,33 @@ impl Dict {
             if hits.len() >= MAX_HITS * 2 {
                 break;
             }
-            hits.push(Hit { entry: self.entry(id)?, matched: if form { Match::Form } else { Match::Head } });
+            hits.push(Hit {
+                entry: self.entry(id)?,
+                matched: if form { Match::Form } else { Match::Head },
+            });
         }
         // Head before form; inside the heads the exact spelling first.
         // Among equals the fuller entry first: "went" is "go" before it is an obscure word that lists "went" as a form.
-        let weight = |h: &Hit| h.entry.senses.iter().map(|s| 1 + s.words.len()).sum::<usize>();
-        hits.sort_by_key(|h| (h.matched == Match::Form, h.entry.head != word, usize::MAX - weight(h)));
+        let weight = |h: &Hit| {
+            h.entry
+                .senses
+                .iter()
+                .map(|s| 1 + s.words.len())
+                .sum::<usize>()
+        };
+        hits.sort_by_key(|h| {
+            (
+                h.matched == Match::Form,
+                h.entry.head != word,
+                usize::MAX - weight(h),
+            )
+        });
         hits.truncate(MAX_HITS);
-        let suggestions = if hits.is_empty() { self.suggest(word)? } else { Vec::new() };
+        let suggestions = if hits.is_empty() {
+            self.suggest(word)?
+        } else {
+            Vec::new()
+        };
         Ok(Lookup { hits, suggestions })
     }
 
@@ -120,7 +154,11 @@ impl Dict {
                 i += 1;
             }
             scored.sort_by(|a, b| a.cmp(b));
-            keys = scored.into_iter().map(|(_, k)| k).take(MAX_SUGGESTIONS * 3).collect();
+            keys = scored
+                .into_iter()
+                .map(|(_, k)| k)
+                .take(MAX_SUGGESTIONS * 3)
+                .collect();
         }
         // Show them as the dictionary writes them (with its capital letters), only headwords, once each.
         let mut out: Vec<String> = Vec::new();
@@ -150,7 +188,19 @@ mod tests {
     use crate::format::Writer;
 
     fn entry(head: &str, pos: &str, translation: &str) -> Entry {
-        Entry { head: head.into(), pos: pos.into(), senses: vec![Sense { gloss: translation.into(), words: vec![Word { word: translation.into(), note: String::new() }], tags: vec![] }], ..Default::default() }
+        Entry {
+            head: head.into(),
+            pos: pos.into(),
+            senses: vec![Sense {
+                gloss: translation.into(),
+                words: vec![Word {
+                    word: translation.into(),
+                    note: String::new(),
+                }],
+                tags: vec![],
+            }],
+            ..Default::default()
+        }
     }
 
     fn sample() -> Dict {
@@ -174,11 +224,24 @@ mod tests {
     #[test]
     fn inflected_words_lead_to_their_base_forms() {
         let d = sample();
-        let heads = |w: &str| d.lookup(w).unwrap().hits.iter().map(|h| (h.entry.head.clone(), h.matched)).collect::<Vec<_>>();
+        let heads = |w: &str| {
+            d.lookup(w)
+                .unwrap()
+                .hits
+                .iter()
+                .map(|h| (h.entry.head.clone(), h.matched))
+                .collect::<Vec<_>>()
+        };
         assert_eq!(heads("Häuser"), vec![("Haus".to_string(), Match::Form)]);
         assert_eq!(heads("ging"), vec![("gehen".to_string(), Match::Form)]);
         // "erstaunt" is an adjective of its own and a form of the verb: the headword comes first.
-        assert_eq!(heads("erstaunt"), vec![("erstaunt".to_string(), Match::Head), ("erstaunen".to_string(), Match::Form)]);
+        assert_eq!(
+            heads("erstaunt"),
+            vec![
+                ("erstaunt".to_string(), Match::Head),
+                ("erstaunen".to_string(), Match::Form)
+            ]
+        );
     }
 
     #[test]
@@ -191,13 +254,29 @@ mod tests {
     }
 
     #[test]
+    fn a_typographic_apostrophe_finds_the_word_with_the_plain_one() {
+        let mut w = Writer::new("uk", "en");
+        let friday = w.add_entry(&entry("п'ятниця", "noun", "Friday"));
+        w.add_key("п'ятниці", friday, true);
+        let d = Dict::from_bytes(w.finish()).unwrap();
+        for word in ["п'ятниця", "п\u{2019}ятниця", "П\u{02BC}ятниця", "п\u{2019}ятниці", "\u{201e}п\u{2019}ятниця\u{201c}"] {
+            assert_eq!(d.lookup(word).unwrap().hits[0].entry.head, "п'ятниця", "{word}");
+        }
+    }
+
+    #[test]
     fn an_unknown_word_gets_the_closest_headwords() {
         let d = sample();
         let miss = d.lookup("Hausaufgab").unwrap();
         assert!(miss.hits.is_empty());
         assert_eq!(miss.suggestions, vec!["Hausaufgabe".to_string()]);
         let typo = d.lookup("Hauss").unwrap();
-        assert_eq!(typo.suggestions.first().map(String::as_str), Some("Haus"), "{:?}", typo.suggestions);
+        assert_eq!(
+            typo.suggestions.first().map(String::as_str),
+            Some("Haus"),
+            "{:?}",
+            typo.suggestions
+        );
         assert!(d.lookup("Zzzzzz").unwrap().suggestions.is_empty());
     }
 

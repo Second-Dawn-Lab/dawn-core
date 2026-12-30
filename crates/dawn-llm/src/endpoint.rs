@@ -26,7 +26,11 @@ impl Endpoint {
             return Err(LlmError::NotLocal(text.to_string()));
         }
         let (host, port) = match authority.rsplit_once(':') {
-            Some((h, p)) if !h.ends_with(':') || h.starts_with('[') => (h, p.parse::<u16>().map_err(|_| LlmError::NotLocal(text.to_string()))?),
+            Some((h, p)) if !h.ends_with(':') || h.starts_with('[') => (
+                h,
+                p.parse::<u16>()
+                    .map_err(|_| LlmError::NotLocal(text.to_string()))?,
+            ),
             _ => (authority, 80),
         };
         let host = host.to_lowercase();
@@ -37,7 +41,10 @@ impl Endpoint {
     }
 
     pub fn local(port: u16) -> Self {
-        Self { host: "127.0.0.1".into(), port }
+        Self {
+            host: "127.0.0.1".into(),
+            port,
+        }
     }
 
     pub fn port(&self) -> u16 {
@@ -55,10 +62,21 @@ mod tests {
 
     #[test]
     fn local_addresses_are_accepted() {
-        assert_eq!(Endpoint::parse("127.0.0.1:11434").unwrap().url("/api/tags"), "http://127.0.0.1:11434/api/tags");
+        assert_eq!(
+            Endpoint::parse("127.0.0.1:11434").unwrap().url("/api/tags"),
+            "http://127.0.0.1:11434/api/tags"
+        );
         assert_eq!(Endpoint::parse("localhost:11434").unwrap().port(), 11434);
-        assert_eq!(Endpoint::parse("http://localhost:8080/v1").unwrap().url("/x"), "http://localhost:8080/x");
-        assert_eq!(Endpoint::parse("[::1]:11434").unwrap().url(""), "http://[::1]:11434");
+        assert_eq!(
+            Endpoint::parse("http://localhost:8080/v1")
+                .unwrap()
+                .url("/x"),
+            "http://localhost:8080/x"
+        );
+        assert_eq!(
+            Endpoint::parse("[::1]:11434").unwrap().url(""),
+            "http://[::1]:11434"
+        );
         assert_eq!(Endpoint::parse(" LOCALHOST:1 ").unwrap().port(), 1);
     }
 
@@ -79,7 +97,10 @@ mod tests {
             "localhost:notaport",
             "localhost:0",
         ] {
-            assert!(matches!(Endpoint::parse(bad), Err(LlmError::NotLocal(_))), "{bad:?} must be refused");
+            assert!(
+                matches!(Endpoint::parse(bad), Err(LlmError::NotLocal(_))),
+                "{bad:?} must be refused"
+            );
         }
     }
 }

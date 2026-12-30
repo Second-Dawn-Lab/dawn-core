@@ -21,6 +21,8 @@ Capture is an explicit action, so the **block list does not apply** to it (it ap
 
 The capture languages (Settings, Files, up to three) default to English plus the active languages. Each is tried with Windows OCR; with several, the result with the most letters wins. A language Windows lacks is shown as "Not available" with a button that opens Windows' language settings. If none of the capture languages is available, the popup says which one to install.
 
+Ukrainian uses the Windows OCR language `uk-UA` (the code `uk` matches the tag; Russian recognition is never used instead). If it is not installed the usual "Windows cannot read Ukrainian yet" hint with the button to Windows' language settings appears. It was **not** verified on the development machine, which has de-DE and en-GB only.
+
 On the development machine Windows OCR offers **de-DE and en-GB only**. French, Spanish, Italian, Arabic, Urdu and others are missing there (Windows has no Urdu OCR at all, as far as we know; Arabic needs its language pack).
 
 ### RapidOCR: size

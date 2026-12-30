@@ -11,4 +11,6 @@ pub mod store;
 
 pub use catalog::{Catalog, Dictionary, Language, LlmPack, Model};
 pub use error::{ModelError, Result};
-pub use store::{sha256_file, InstallOptions, InstalledModel, LanguageSizes, ModelStore, Step, StepKind};
+pub use store::{
+    sha256_file, InstallOptions, InstalledModel, LanguageSizes, ModelStore, Step, StepKind,
+};

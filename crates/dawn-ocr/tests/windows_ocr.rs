@@ -21,16 +21,29 @@ fn render(text: &str, name: &str) -> OcrImage {
         text.replace('\'', "''"),
         path.display()
     );
-    let status = Command::new("powershell").args(["-NoProfile", "-Command", &script]).status().expect("powershell");
+    let status = Command::new("powershell")
+        .args(["-NoProfile", "-Command", &script])
+        .status()
+        .expect("powershell");
     assert!(status.success());
     let img = image::open(&path).expect("test image").to_rgba8();
     let _ = std::fs::remove_file(&path);
-    OcrImage { width: img.width(), height: img.height(), rgba: img.into_raw() }
+    OcrImage {
+        width: img.width(),
+        height: img.height(),
+        rgba: img.into_raw(),
+    }
 }
 
 /// Share of the expected words that were recognized.
 fn word_overlap(expected: &str, got: &str) -> f32 {
-    let norm = |s: &str| s.to_lowercase().split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).map(str::to_string).collect::<Vec<_>>();
+    let norm = |s: &str| {
+        s.to_lowercase()
+            .split(|c: char| !c.is_alphanumeric())
+            .filter(|w| !w.is_empty())
+            .map(str::to_string)
+            .collect::<Vec<_>>()
+    };
     let want = norm(expected);
     let have = norm(got);
     want.iter().filter(|w| have.contains(w)).count() as f32 / want.len() as f32
@@ -38,9 +51,12 @@ fn word_overlap(expected: &str, got: &str) -> f32 {
 
 fn recognize(engine: &WindowsOcr, image: &OcrImage, code: &str) -> String {
     let tags = engine.available_languages();
-    let tag = choose::tag_for(code, &tags).unwrap_or_else(|| panic!("Windows OCR language {code} is not installed (have {tags:?})"));
+    let tag = choose::tag_for(code, &tags)
+        .unwrap_or_else(|| panic!("Windows OCR language {code} is not installed (have {tags:?})"));
     let factor = scale::upscale_factor(image.width, image.height);
-    let lines = engine.recognize(&scale::upscale(image, factor), &tag).expect("recognize");
+    let lines = engine
+        .recognize(&scale::upscale(image, factor), &tag)
+        .expect("recognize");
     join::join_lines(&lines)
 }
 
@@ -63,9 +79,17 @@ fn recognizes_english_text() {
 #[test]
 #[ignore = "needs Windows OCR"]
 fn an_image_without_text_gives_no_text() {
-    let blank = OcrImage { width: 300, height: 100, rgba: vec![255; 300 * 100 * 4] };
+    let blank = OcrImage {
+        width: 300,
+        height: 100,
+        rgba: vec![255; 300 * 100 * 4],
+    };
     let engine = WindowsOcr::new();
-    let tag = engine.available_languages().into_iter().next().expect("some OCR language");
+    let tag = engine
+        .available_languages()
+        .into_iter()
+        .next()
+        .expect("some OCR language");
     let lines = engine.recognize(&blank, &tag).expect("recognize");
     assert!(join::join_lines(&lines).trim().is_empty());
 }

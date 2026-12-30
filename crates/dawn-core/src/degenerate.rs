@@ -4,11 +4,33 @@
 
 /// Words that make up a legitimate one-letter word in some language (not counted as junk).
 fn legit_single(w: &str) -> bool {
-    matches!(w, "a" | "i" | "o" | "y" | "e" | "u" | "à" | "é" | "ö" | "я" | "в" | "к" | "с" | "и" | "о" | "у" | "а" | "–" | "-" | "&")
+    matches!(
+        w,
+        "a" | "i"
+            | "o"
+            | "y"
+            | "e"
+            | "u"
+            | "à"
+            | "é"
+            | "ö"
+            | "я"
+            | "в"
+            | "к"
+            | "с"
+            | "и"
+            | "о"
+            | "у"
+            | "а"
+            | "–"
+            | "-"
+            | "&"
+    )
 }
 
 fn word_core(w: &str) -> String {
-    w.trim_matches(|c: char| !c.is_alphanumeric()).to_lowercase()
+    w.trim_matches(|c: char| !c.is_alphanumeric())
+        .to_lowercase()
 }
 
 fn spaced(text: &str) -> bool {
@@ -17,7 +39,11 @@ fn spaced(text: &str) -> bool {
 
 /// Cut `words` before word `at` and tidy the end.
 fn join_before(words: &[&str], at: usize) -> String {
-    words[..at].join(" ").trim().trim_end_matches([',', ';', ':', '-', ' ']).to_string()
+    words[..at]
+        .join(" ")
+        .trim()
+        .trim_end_matches([',', ';', ':', '-', ' '])
+        .to_string()
 }
 
 /// Is `output` (the model's answer for `source`) degenerate? `Some(safe)` is the part of it before the loop starts (possibly
@@ -38,7 +64,11 @@ pub fn find_degeneration(source: &str, output: &str) -> Option<String> {
         }
         if j - i >= 4 {
             // A short repeated word ("n") is junk and goes; a real word stays once.
-            let keep = if cores[i].chars().count() <= 2 { i } else { i + 1 };
+            let keep = if cores[i].chars().count() <= 2 {
+                i
+            } else {
+                i + 1
+            };
             return Some(join_before(&words, keep));
         }
         i = j.max(i + 1);
@@ -54,19 +84,28 @@ pub fn find_degeneration(source: &str, output: &str) -> Option<String> {
             if group.iter().all(|c| c.is_empty()) {
                 continue;
             }
-            if cores[start + n..start + 2 * n] == *group && cores[start + 2 * n..start + 3 * n] == *group {
+            if cores[start + n..start + 2 * n] == *group
+                && cores[start + 2 * n..start + 3 * n] == *group
+            {
                 return Some(join_before(&words, start + n));
             }
         }
     }
 
     // 3. A run of one-letter junk ("... dir? n n n"), or mostly one-letter words.
-    let junk = |c: &str| c.chars().count() == 1 && c.chars().all(|ch| ch.is_alphabetic()) && !legit_single(c);
-    if let Some(start) = (0..cores.len().saturating_sub(2)).find(|&k| junk(&cores[k]) && junk(&cores[k + 1]) && junk(&cores[k + 2])) {
+    let junk = |c: &str| {
+        c.chars().count() == 1 && c.chars().all(|ch| ch.is_alphabetic()) && !legit_single(c)
+    };
+    if let Some(start) = (0..cores.len().saturating_sub(2))
+        .find(|&k| junk(&cores[k]) && junk(&cores[k + 1]) && junk(&cores[k + 2]))
+    {
         return Some(join_before(&words, start));
     }
     if cores.len() >= 8 && cores.iter().filter(|c| junk(c)).count() * 10 >= cores.len() * 4 {
-        return Some(join_before(&words, cores.iter().position(|c| junk(c)).unwrap_or(0)));
+        return Some(join_before(
+            &words,
+            cores.iter().position(|c| junk(c)).unwrap_or(0),
+        ));
     }
 
     // 4. A short piece of letters repeated many times in text without spaces (CJK) or inside a word ("ababababab").
@@ -90,7 +129,9 @@ pub fn find_degeneration(source: &str, output: &str) -> Option<String> {
     if spaced(source) && spaced(output) {
         let (s, o) = (source.chars().count(), output.chars().count());
         if o > s * 3 + 30 {
-            let keep = words.len().min((source.split_whitespace().count() * 2).max(3));
+            let keep = words
+                .len()
+                .min((source.split_whitespace().count() * 2).max(3));
             return Some(join_before(&words, keep));
         }
     }
@@ -104,15 +145,34 @@ mod tests {
     #[test]
     fn the_reported_loop_is_cut_where_it_starts() {
         let bad = format!("Hallo, wie geht's dir? {}", "n ".repeat(40));
-        assert_eq!(find_degeneration("hi how are you ? i m softwar devllper", &bad).as_deref(), Some("Hallo, wie geht's dir?"));
+        assert_eq!(
+            find_degeneration("hi how are you ? i m softwar devllper", &bad).as_deref(),
+            Some("Hallo, wie geht's dir?")
+        );
     }
 
     #[test]
     fn a_repeated_word_a_repeated_group_and_one_letter_junk_are_found() {
-        assert_eq!(find_degeneration("x y z", "Das ist sehr sehr sehr sehr sehr gut.").as_deref(), Some("Das ist sehr"));
-        assert_eq!(find_degeneration("x y z", "Wir gehen nach Hause und dann und dann und dann und dann los").as_deref(), Some("Wir gehen nach Hause und dann"));
-        assert_eq!(find_degeneration("x y z", "Ich bin hier t t t sehr").as_deref(), Some("Ich bin hier"));
-        assert_eq!(find_degeneration("one two three four", "a b c d e f g h i j k l m").is_some(), true);
+        assert_eq!(
+            find_degeneration("x y z", "Das ist sehr sehr sehr sehr sehr gut.").as_deref(),
+            Some("Das ist sehr")
+        );
+        assert_eq!(
+            find_degeneration(
+                "x y z",
+                "Wir gehen nach Hause und dann und dann und dann und dann los"
+            )
+            .as_deref(),
+            Some("Wir gehen nach Hause und dann")
+        );
+        assert_eq!(
+            find_degeneration("x y z", "Ich bin hier t t t sehr").as_deref(),
+            Some("Ich bin hier")
+        );
+        assert_eq!(
+            find_degeneration("one two three four", "a b c d e f g h i j k l m").is_some(),
+            true
+        );
     }
 
     #[test]
@@ -133,8 +193,14 @@ mod tests {
     fn good_translations_are_left_alone() {
         for (src, out) in [
             ("Hello there.", "Hallo!"),
-            ("The owls sleep during the day.", "Die Eulen schlafen tagsüber."),
-            ("I am a developer, a good one.", "Ich bin ein Entwickler, ein guter."),
+            (
+                "The owls sleep during the day.",
+                "Die Eulen schlafen tagsüber.",
+            ),
+            (
+                "I am a developer, a good one.",
+                "Ich bin ein Entwickler, ein guter.",
+            ),
             ("Yes, yes, yes.", "Ja, ja, ja."),
             ("It is very very good.", "Es ist sehr, sehr gut."),
             ("Wait...", "Warte ..."),

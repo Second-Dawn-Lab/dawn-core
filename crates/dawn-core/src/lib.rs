@@ -24,7 +24,11 @@ pub fn data_dir() -> PathBuf {
 /// folder (for example an empty temporary one, to test pack downloads without touching the installed
 /// packs). Release builds ignore it.
 pub fn models_dir() -> PathBuf {
-    let override_dir = if cfg!(debug_assertions) { env::var_os("DAWN_MODELS_DIR") } else { None };
+    let override_dir = if cfg!(debug_assertions) {
+        env::var_os("DAWN_MODELS_DIR")
+    } else {
+        None
+    };
     models_dir_with(override_dir)
 }
 
@@ -66,8 +70,15 @@ mod tests {
 
     #[test]
     fn the_models_dir_override_replaces_the_shared_store() {
-        assert_eq!(models_dir_with(Some("D:/tmp/packs".into())), PathBuf::from("D:/tmp/packs"));
-        assert_eq!(models_dir_with(Some("".into())), data_dir().join("models"), "an empty value is ignored");
+        assert_eq!(
+            models_dir_with(Some("D:/tmp/packs".into())),
+            PathBuf::from("D:/tmp/packs")
+        );
+        assert_eq!(
+            models_dir_with(Some("".into())),
+            data_dir().join("models"),
+            "an empty value is ignored"
+        );
         assert_eq!(models_dir_with(None), data_dir().join("models"));
     }
 }

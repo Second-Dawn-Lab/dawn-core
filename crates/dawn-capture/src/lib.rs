@@ -35,7 +35,9 @@ pub fn capture_all() -> Result<Vec<Screen>> {
     let monitors = xcap::Monitor::all().map_err(|e| anyhow!("could not list monitors: {e}"))?;
     let mut screens = Vec::new();
     for m in monitors {
-        let image = m.capture_image().map_err(|e| anyhow!("could not capture a monitor: {e}"))?;
+        let image = m
+            .capture_image()
+            .map_err(|e| anyhow!("could not capture a monitor: {e}"))?;
         screens.push(Screen {
             x: m.x().map_err(|e| anyhow!("{e}"))?,
             y: m.y().map_err(|e| anyhow!("{e}"))?,
@@ -43,7 +45,11 @@ pub fn capture_all() -> Result<Vec<Screen>> {
             height: m.height().map_err(|e| anyhow!("{e}"))?,
             scale: m.scale_factor().map_err(|e| anyhow!("{e}"))? as f64,
             primary: m.is_primary().unwrap_or(false),
-            frame: Frame { width: image.width(), height: image.height(), rgba: image.into_raw() },
+            frame: Frame {
+                width: image.width(),
+                height: image.height(),
+                rgba: image.into_raw(),
+            },
         });
     }
     if screens.is_empty() {

@@ -31,4 +31,29 @@ py -3.12 -m venv .venv
 - Multi-target models (such as `en->zh`) need a language token; the script records it as `prefix` if the model's vocabulary contains one of its preferred tokens, and warns otherwise.
 - Existing zips are reused; delete one to convert it again.
 
+## Ukrainian (not made with `convert.py`)
+
+`convert.py uk` would give the small Opus-MT pair, which is not what ships (see `docs/ukrainian.md`). The shipped packs are the bigger models, built with
+`ukrainian/convert.py` (download, convert) and `package_multi.py` (zip, catalog entry):
+
+```bash
+# Windows PowerShell: $env:HF_HUB_DISABLE_IMPLICIT_TOKEN = "1"   (public models need no login; an expired stored login breaks the download)
+.venv/Scripts/python ukrainian/convert.py tcbig-en-zle tcbig-zle-en bible-sla bible-sla-en base-en-uk base-uk-en
+.venv/Scripts/python package_multi.py --dir out/_research/uk/tcbig-en-zle --id opus-mt-tc-big-en-zle-ct2-int8 \
+    --source-repo Helsinki-NLP/opus-mt-tc-big-en-zle --license CC-BY-4.0 --sources en --targets uk --prefix ">>ukr<<" \
+    --language "uk:Ukrainian:Українська" --catalog ../../models/catalog.json
+.venv/Scripts/python package_multi.py --dir out/_research/uk/bible-sla-en --id opus-mt-tc-bible-big-sla-en-ct2-int8 \
+    --source-repo Helsinki-NLP/opus-mt-tc-bible-big-sla-en --license Apache-2.0 --sources uk --targets en \
+    --language "uk:Ukrainian:Українська" --catalog ../../models/catalog.json
+.venv/Scripts/python ukrainian/compare.py      # 30 sentences per direction, chrF, speed
+.venv/Scripts/python ukrainian/pivot.py        # German/Russian pivots and the direct pairs
+```
+
+The old Helsinki checkpoints are pickles in a format current PyTorch refuses to load; `ukrainian/convert.py` reads them with an unpickler that
+allows only tensors and an `OrderedDict`, and saves safetensors first, so no code from the file can run.
+
+`package_multi.py` writes `file://` urls so the packs can be tested locally. The catalog entries of packs that are not uploaded yet carry the
+**placeholder commit** (forty zeros) in their Hugging Face urls; after the upload, `set_pack_commit.py <commit> --repo owll-language-packs` (and
+`--repo owll-dictionaries` for the dictionary) replaces it. Never release with a placeholder left.
+
 Model files must never be committed.

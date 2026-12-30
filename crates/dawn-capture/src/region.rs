@@ -31,19 +31,41 @@ impl Grabber {
     /// The monitor under the region's center, and the region clipped to it.
     pub fn new(region: Region) -> Result<Self> {
         let monitors = xcap::Monitor::all().map_err(|e| anyhow!("could not list monitors: {e}"))?;
-        let center = (region.x + region.w as i32 / 2, region.y + region.h as i32 / 2);
+        let center = (
+            region.x + region.w as i32 / 2,
+            region.y + region.h as i32 / 2,
+        );
         for m in monitors {
-            let (mx, my) = (m.x().map_err(|e| anyhow!("{e}"))?, m.y().map_err(|e| anyhow!("{e}"))?);
-            let (mw, mh) = (m.width().map_err(|e| anyhow!("{e}"))?, m.height().map_err(|e| anyhow!("{e}"))?);
-            if center.0 < mx || center.0 >= mx + mw as i32 || center.1 < my || center.1 >= my + mh as i32 {
+            let (mx, my) = (
+                m.x().map_err(|e| anyhow!("{e}"))?,
+                m.y().map_err(|e| anyhow!("{e}"))?,
+            );
+            let (mw, mh) = (
+                m.width().map_err(|e| anyhow!("{e}"))?,
+                m.height().map_err(|e| anyhow!("{e}"))?,
+            );
+            if center.0 < mx
+                || center.0 >= mx + mw as i32
+                || center.1 < my
+                || center.1 >= my + mh as i32
+            {
                 continue;
             }
             let (x0, y0) = ((region.x - mx).max(0) as u32, (region.y - my).max(0) as u32);
-            let (x1, y1) = (((region.x + region.w as i32 - mx).max(0) as u32).min(mw), ((region.y + region.h as i32 - my).max(0) as u32).min(mh));
+            let (x1, y1) = (
+                ((region.x + region.w as i32 - mx).max(0) as u32).min(mw),
+                ((region.y + region.h as i32 - my).max(0) as u32).min(mh),
+            );
             if x1 <= x0 + 1 || y1 <= y0 + 1 {
                 return Err(anyhow!("the region is outside the monitor"));
             }
-            return Ok(Self { monitor: m, rx: x0, ry: y0, w: x1 - x0, h: y1 - y0 });
+            return Ok(Self {
+                monitor: m,
+                rx: x0,
+                ry: y0,
+                w: x1 - x0,
+                h: y1 - y0,
+            });
         }
         Err(anyhow!("the region is not on any monitor"))
     }
@@ -53,7 +75,14 @@ impl Grabber {
     }
 
     pub fn grab(&self) -> Result<Frame> {
-        let image = self.monitor.capture_region(self.rx, self.ry, self.w, self.h).map_err(|e| anyhow!("could not grab the region: {e}"))?;
-        Ok(Frame { width: image.width(), height: image.height(), rgba: image.into_raw() })
+        let image = self
+            .monitor
+            .capture_region(self.rx, self.ry, self.w, self.h)
+            .map_err(|e| anyhow!("could not grab the region: {e}"))?;
+        Ok(Frame {
+            width: image.width(),
+            height: image.height(),
+            rgba: image.into_raw(),
+        })
     }
 }

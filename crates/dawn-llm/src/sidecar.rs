@@ -52,21 +52,32 @@ pub fn arguments(spec: &SidecarSpec, port: u16) -> Vec<String> {
 
 fn free_port() -> Result<u16> {
     let listener = TcpListener::bind("127.0.0.1:0").map_err(|e| LlmError::Server(e.to_string()))?;
-    listener.local_addr().map(|a| a.port()).map_err(|e| LlmError::Server(e.to_string()))
+    listener
+        .local_addr()
+        .map(|a| a.port())
+        .map_err(|e| LlmError::Server(e.to_string()))
 }
 
 impl Sidecar {
     /// Start the server and wait until the model is loaded (`/health`), at most `timeout`.
     pub fn start(spec: &SidecarSpec, timeout: Duration) -> Result<Self> {
         if !spec.exe.exists() {
-            return Err(LlmError::Unavailable("the Quality mode runtime is not installed".into()));
+            return Err(LlmError::Unavailable(
+                "the Quality mode runtime is not installed".into(),
+            ));
         }
         if !spec.model.exists() {
-            return Err(LlmError::Unavailable("the language model is not installed".into()));
+            return Err(LlmError::Unavailable(
+                "the language model is not installed".into(),
+            ));
         }
         let port = free_port()?;
         let mut command = Command::new(&spec.exe);
-        command.args(arguments(spec, port)).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
+        command
+            .args(arguments(spec, port))
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null());
         // The runtime's DLLs sit next to it.
         if let Some(dir) = spec.exe.parent() {
             command.current_dir(dir);
@@ -76,13 +87,20 @@ impl Sidecar {
             use std::os::windows::process::CommandExt;
             command.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
         }
-        let child = command.spawn().map_err(|e| LlmError::Server(format!("could not start the runtime: {e}")))?;
+        let child = command
+            .spawn()
+            .map_err(|e| LlmError::Server(format!("could not start the runtime: {e}")))?;
         bind_to_app(&child);
-        let mut sidecar = Self { child, client: Client::new(Endpoint::local(port), "") };
+        let mut sidecar = Self {
+            child,
+            client: Client::new(Endpoint::local(port), ""),
+        };
         let started = Instant::now();
         loop {
             if let Ok(Some(status)) = sidecar.child.try_wait() {
-                return Err(LlmError::Server(format!("the runtime stopped while loading the model ({status})")));
+                return Err(LlmError::Server(format!(
+                    "the runtime stopped while loading the model ({status})"
+                )));
             }
             if sidecar.client.is_ready() {
                 return Ok(sidecar);
@@ -114,7 +132,8 @@ fn bind_to_app(child: &Child) {
     use std::sync::OnceLock;
     use windows::Win32::Foundation::HANDLE;
     use windows::Win32::System::JobObjects::{
-        AssignProcessToJobObject, CreateJobObjectW, JobObjectExtendedLimitInformation, SetInformationJobObject, JOBOBJECT_EXTENDED_LIMIT_INFORMATION,
+        AssignProcessToJobObject, CreateJobObjectW, JobObjectExtendedLimitInformation,
+        SetInformationJobObject, JOBOBJECT_EXTENDED_LIMIT_INFORMATION,
         JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
     };
     // The job lives as long as the app (never closed on purpose); its handle is stored as a number to be `Send`.
@@ -125,7 +144,13 @@ fn bind_to_app(child: &Child) {
             let job = CreateJobObjectW(None, None).ok()?;
             let mut info = JOBOBJECT_EXTENDED_LIMIT_INFORMATION::default();
             info.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
-            SetInformationJobObject(job, JobObjectExtendedLimitInformation, &info as *const _ as *const _, std::mem::size_of::<JOBOBJECT_EXTENDED_LIMIT_INFORMATION>() as u32).ok()?;
+            SetInformationJobObject(
+                job,
+                JobObjectExtendedLimitInformation,
+                &info as *const _ as *const _,
+                std::mem::size_of::<JOBOBJECT_EXTENDED_LIMIT_INFORMATION>() as u32,
+            )
+            .ok()?;
             Some(job.0 as isize)
         }
     });
@@ -151,7 +176,12 @@ mod tests {
 
     #[test]
     fn the_server_listens_on_this_computer_only_with_one_slot_and_no_web_page() {
-        let spec = SidecarSpec { exe: "llama-server.exe".into(), model: "m.gguf".into(), threads: 6, context: 4096 };
+        let spec = SidecarSpec {
+            exe: "llama-server.exe".into(),
+            model: "m.gguf".into(),
+            threads: 6,
+            context: 4096,
+        };
         let args = arguments(&spec, 50123);
         let pos = |a: &str| args.iter().position(|x| x == a).unwrap();
         assert_eq!(args[pos("--host") + 1], "127.0.0.1");
@@ -161,13 +191,24 @@ mod tests {
         assert_eq!(args[pos("-t") + 1], "6");
         assert!(!args.iter().any(|a| a == "0.0.0.0"));
         let auto = arguments(&SidecarSpec { threads: 0, ..spec }, 1);
-        assert!(!auto.contains(&"-t".to_string()), "0 threads = let the runtime decide");
+        assert!(
+            !auto.contains(&"-t".to_string()),
+            "0 threads = let the runtime decide"
+        );
     }
 
     #[test]
     fn a_missing_runtime_or_model_is_a_clear_error() {
-        let spec = SidecarSpec { exe: "does-not-exist.exe".into(), model: "m.gguf".into(), threads: 0, context: 1024 };
-        assert!(matches!(Sidecar::start(&spec, Duration::from_secs(1)), Err(LlmError::Unavailable(_))));
+        let spec = SidecarSpec {
+            exe: "does-not-exist.exe".into(),
+            model: "m.gguf".into(),
+            threads: 0,
+            context: 1024,
+        };
+        assert!(matches!(
+            Sidecar::start(&spec, Duration::from_secs(1)),
+            Err(LlmError::Unavailable(_))
+        ));
     }
 
     #[test]

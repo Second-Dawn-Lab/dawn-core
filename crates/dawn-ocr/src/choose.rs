@@ -24,7 +24,15 @@ pub fn effective_languages(configured: &[String], active: &[String]) -> Vec<Stri
 /// The engine's tag for a language code ("de" -> "de-DE"), if the engine has it.
 pub fn tag_for(code: &str, available_tags: &[String]) -> Option<String> {
     let code = code.to_lowercase();
-    available_tags.iter().find(|t| t.to_lowercase() == code).or_else(|| available_tags.iter().find(|t| t.to_lowercase().split('-').next() == Some(code.as_str()))).cloned()
+    available_tags
+        .iter()
+        .find(|t| t.to_lowercase() == code)
+        .or_else(|| {
+            available_tags
+                .iter()
+                .find(|t| t.to_lowercase().split('-').next() == Some(code.as_str()))
+        })
+        .cloned()
 }
 
 /// What to do for a set of capture languages.
@@ -52,7 +60,10 @@ pub fn plan(languages: &[String], available_tags: &[String]) -> Plan {
 /// Pick the best of several recognition results (one per language): the one with the most letters
 /// wins, because text read with the wrong language is mostly punctuation and gaps.
 pub fn best_result(results: &[(String, String)]) -> Option<&(String, String)> {
-    results.iter().max_by_key(|(_, text)| text.chars().filter(|c| c.is_alphanumeric()).count()).filter(|(_, text)| !text.trim().is_empty())
+    results
+        .iter()
+        .max_by_key(|(_, text)| text.chars().filter(|c| c.is_alphanumeric()).count())
+        .filter(|(_, text)| !text.trim().is_empty())
 }
 
 #[cfg(test)]
@@ -66,14 +77,20 @@ mod tests {
     #[test]
     fn automatic_is_english_plus_active_languages_up_to_three() {
         assert_eq!(automatic_languages(&v(&["en", "de"])), v(&["en", "de"]));
-        assert_eq!(automatic_languages(&v(&["de", "fr", "es", "it"])), v(&["en", "de", "fr"]));
+        assert_eq!(
+            automatic_languages(&v(&["de", "fr", "es", "it"])),
+            v(&["en", "de", "fr"])
+        );
         assert_eq!(automatic_languages(&[]), v(&["en"]));
     }
 
     #[test]
     fn an_explicit_list_wins_and_is_capped() {
         assert_eq!(effective_languages(&v(&["de"]), &v(&["fr"])), v(&["de"]));
-        assert_eq!(effective_languages(&v(&["de", "fr", "es", "it"]), &[]), v(&["de", "fr", "es"]));
+        assert_eq!(
+            effective_languages(&v(&["de", "fr", "es", "it"]), &[]),
+            v(&["de", "fr", "es"])
+        );
         assert_eq!(effective_languages(&[], &v(&["de"])), v(&["en", "de"]));
     }
 
@@ -87,9 +104,25 @@ mod tests {
     }
 
     #[test]
+    fn ukrainian_uses_the_windows_uk_ua_language_and_is_reported_when_it_is_not_installed() {
+        assert_eq!(tag_for("uk", &v(&["en-GB", "uk-UA"])).as_deref(), Some("uk-UA"));
+        // Russian text recognition does not stand in for Ukrainian (it would misread і, ї, є and ґ).
+        assert_eq!(tag_for("uk", &v(&["ru-RU", "en-GB"])), None);
+        let p = plan(&v(&["en", "uk"]), &v(&["en-GB", "de-DE"]));
+        assert_eq!(p.run, vec![("en".to_string(), "en-GB".to_string())]);
+        assert_eq!(p.missing, v(&["uk"]));
+    }
+
+    #[test]
     fn the_plan_separates_what_can_run_from_what_is_missing() {
         let p = plan(&v(&["en", "de", "ur", "fr"]), &v(&["de-DE", "en-GB"]));
-        assert_eq!(p.run, vec![("en".to_string(), "en-GB".to_string()), ("de".to_string(), "de-DE".to_string())]);
+        assert_eq!(
+            p.run,
+            vec![
+                ("en".to_string(), "en-GB".to_string()),
+                ("de".to_string(), "de-DE".to_string())
+            ]
+        );
         assert_eq!(p.missing, v(&["ur", "fr"]));
         let none = plan(&v(&["ur"]), &v(&["de-DE"]));
         assert!(none.run.is_empty());

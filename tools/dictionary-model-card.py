@@ -12,7 +12,7 @@ import json
 import os
 
 NAMES = {'ar': 'Arabic', 'bn': 'Bengali', 'de': 'German', 'en': 'English', 'es': 'Spanish', 'fr': 'French', 'hi': 'Hindi', 'it': 'Italian',
-         'ja': 'Japanese', 'pa': 'Punjabi', 'ru': 'Russian', 'tr': 'Turkish', 'ur': 'Urdu', 'zh': 'Chinese'}
+         'ja': 'Japanese', 'pa': 'Punjabi', 'ru': 'Russian', 'tr': 'Turkish', 'uk': 'Ukrainian', 'ur': 'Urdu', 'zh': 'Chinese'}
 
 CREDIT = (
     'Contains data from Wiktionary (https://www.wiktionary.org), written by Wiktionary contributors and licensed under '

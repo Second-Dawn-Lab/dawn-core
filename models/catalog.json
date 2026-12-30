@@ -316,6 +316,39 @@
       }
     },
     {
+      "id": "opus-mt-tc-bible-big-sla-en-ct2-int8",
+      "sources": [
+        "uk"
+      ],
+      "targets": [
+        "en"
+      ],
+      "urls": [
+        "https://huggingface.co/Second-Dawn-Lab/owll-language-packs/resolve/9c8f4efb76b11061feca6f06f08c1e7ebe2dafcd/opus-mt-tc-bible-big-sla-en-ct2-int8.zip"
+      ],
+      "sizeBytes": 221716607,
+      "sha256": "4157d982d4ae08fa7f82e6277e7342618ccd3425618ef02eb189d4488451b4db",
+      "license": "Apache-2.0",
+      "attribution": "Helsinki-NLP / OPUS-MT"
+    },
+    {
+      "id": "opus-mt-tc-big-en-zle-ct2-int8",
+      "sources": [
+        "en"
+      ],
+      "targets": [
+        "uk"
+      ],
+      "urls": [
+        "https://huggingface.co/Second-Dawn-Lab/owll-language-packs/resolve/9c8f4efb76b11061feca6f06f08c1e7ebe2dafcd/opus-mt-tc-big-en-zle-ct2-int8.zip"
+      ],
+      "sizeBytes": 220713981,
+      "sha256": "0ad4f56578b609a4884ce51d7b31df6d4e62f626dfca335bc9add9d8ed560792",
+      "license": "CC-BY-4.0",
+      "attribution": "Helsinki-NLP / OPUS-MT",
+      "prefix": ">>ukr<<"
+    },
+    {
       "id": "opus-mt-tr-en-ct2-int8",
       "sources": [
         "tr"
@@ -450,6 +483,15 @@
       "models": [
         "opus-mt-en-tr-ct2-int8",
         "opus-mt-tr-en-ct2-int8"
+      ]
+    },
+    {
+      "code": "uk",
+      "name": "Ukrainian",
+      "nativeName": "Українська",
+      "models": [
+        "opus-mt-tc-big-en-zle-ct2-int8",
+        "opus-mt-tc-bible-big-sla-en-ct2-int8"
       ]
     },
     {
@@ -661,6 +703,23 @@
       "entries": 29210
     },
     {
+      "id": "en-uk",
+      "languages": [
+        "en",
+        "uk"
+      ],
+      "urls": [
+        "https://huggingface.co/Second-Dawn-Lab/owll-dictionaries/resolve/429c225956b4b42baf2cbd3e232265fa9cfdf15c/en-uk.zip"
+      ],
+      "sizeBytes": 5902790,
+      "sha256": "f6087427b10c9390c0bf847853f948c58f97bf345faf273b0cfb5fe505437eb5",
+      "license": "CC-BY-SA-4.0",
+      "attribution": "Wiktionary contributors (CC BY-SA 4.0), data extracted by wiktextract and published by kaikki.org",
+      "sourceUrl": "https://en.wiktionary.org",
+      "beta": false,
+      "entries": 33384
+    },
+    {
       "id": "en-ur",
       "languages": [
         "en",
@@ -749,7 +808,7 @@
       "sourceUrl": "https://huggingface.co/IndexTeam/Index-Translate-2B-GGUF",
       "ramBytes": 2500000000,
       "description": "A second translation model of a similar size; try it if the recommended one stumbles on your texts.",
-      "details": "Sometimes better than the recommended model (formal address in Spanish and Italian, some nouns), sometimes worse (Japanese, Hindi). Similar speed and memory."
+      "details": "Sometimes better than the recommended model (formal address in Spanish and Italian, some nouns), sometimes worse (Japanese, Hindi; in Ukrainian its informal address (ти) is not reliable). Similar speed and memory."
     },
     {
       "id": "phi-4-mini-q4km",
@@ -777,7 +836,6 @@
         "nl",
         "pl",
         "ru",
-        "uk",
         "cs",
         "sv",
         "da",
@@ -786,8 +844,8 @@
         "ja",
         "ko"
       ],
-      "description": "Used by the Write tab. Good in European languages, Chinese and Japanese; not used for Arabic, Turkish, Urdu or Hindi.",
-      "details": "A general model of 3.8 billion parameters. It fixes grammar and changes the register of a text better than the translation models, but it writes poorly in Arabic, Turkish, Urdu and Hindi, so Owl-L does not use it for those languages. Slower, and it needs about 4.6 GB of memory."
+      "description": "Used by the Write tab. Good in European languages, Chinese and Japanese; not used for Arabic, Turkish, Ukrainian, Urdu or Hindi.",
+      "details": "A general model of 3.8 billion parameters. It fixes grammar and changes the register of a text better than the translation models, but it writes poorly in Arabic, Turkish, Ukrainian, Urdu and Hindi, so Owl-L does not use it for those languages. Slower, and it needs about 4.6 GB of memory."
     }
   ]
 }

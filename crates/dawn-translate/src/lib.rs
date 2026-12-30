@@ -17,13 +17,22 @@ use std::{thread, time::Duration};
 
 use anyhow::{bail, Result};
 
-pub use alternatives::{clean_candidates, dedupe_sentences, first_word_pieces, word_bounds, word_bounds_all, Alternative, Candidate};
-pub use glossary::{find_forms, placeholder, protect, restore, signature as glossary_signature, Glossary, GlossaryEntry, Protected, Restored, TermForm};
+pub use alternatives::{
+    clean_candidates, dedupe_sentences, first_word_pieces, word_bounds, word_bounds_all,
+    Alternative, Candidate,
+};
 pub use ct2::{default_threads, Ct2Engine, Ct2Options, Ct2Runner, StoreResolver};
 pub use detect::{detect_in_context, detect_language, is_short, Detection};
+pub use glossary::{
+    find_forms, placeholder, protect, restore, signature as glossary_signature, Glossary,
+    GlossaryEntry, Protected, Restored, TermForm,
+};
 pub use lang_token::{language_tokens, split_language_token, LangTokenizer};
+pub use router::{
+    ModelSpec, Pass, Plan, Resolver, Router, Runner, Segment, TermHit, TranslateError,
+    TranslateOptions, Translation, Update,
+};
 pub use split::{join_document, split_document, split_sentences};
-pub use router::{ModelSpec, Pass, Plan, Resolver, Router, Runner, Segment, TermHit, TranslateError, TranslateOptions, Translation, Update};
 
 /// A translation backend.
 pub trait TranslationEngine {
@@ -43,7 +52,10 @@ pub struct StubEngine {
 
 impl StubEngine {
     pub fn new(languages: Vec<String>) -> Self {
-        Self { delay: Duration::from_millis(150), languages }
+        Self {
+            delay: Duration::from_millis(150),
+            languages,
+        }
     }
 }
 

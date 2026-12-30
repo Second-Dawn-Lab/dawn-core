@@ -24,9 +24,15 @@ pub fn signature(rgba: &[u8], width: u32, height: u32) -> Signature {
         return Signature { cells };
     }
     for gy in 0..GRID_H {
-        let (y0, y1) = (gy * h / GRID_H, ((gy + 1) * h / GRID_H).max(gy * h / GRID_H + 1).min(h));
+        let (y0, y1) = (
+            gy * h / GRID_H,
+            ((gy + 1) * h / GRID_H).max(gy * h / GRID_H + 1).min(h),
+        );
         for gx in 0..GRID_W {
-            let (x0, x1) = (gx * w / GRID_W, ((gx + 1) * w / GRID_W).max(gx * w / GRID_W + 1).min(w));
+            let (x0, x1) = (
+                gx * w / GRID_W,
+                ((gx + 1) * w / GRID_W).max(gx * w / GRID_W + 1).min(w),
+            );
             let (mut sum, mut n) = (0u32, 0u32);
             for sy in 0..SAMPLES {
                 let y = y0 + sy * (y1 - y0) / SAMPLES;
@@ -46,7 +52,11 @@ pub fn signature(rgba: &[u8], width: u32, height: u32) -> Signature {
 impl Signature {
     /// How many blocks differ by at least `delta` brightness levels.
     pub fn differing_cells(&self, other: &Signature, delta: u8) -> usize {
-        self.cells.iter().zip(&other.cells).filter(|(a, b)| a.abs_diff(**b) >= delta).count()
+        self.cells
+            .iter()
+            .zip(&other.cells)
+            .filter(|(a, b)| a.abs_diff(**b) >= delta)
+            .count()
     }
 }
 
@@ -63,7 +73,11 @@ pub struct ChangeDetector {
 impl Default for ChangeDetector {
     fn default() -> Self {
         // Video compression noise moves single blocks by a few levels; a new word moves several blocks by tens.
-        Self { last: None, cell_delta: 24, min_cells: 2 }
+        Self {
+            last: None,
+            cell_delta: 24,
+            min_cells: 2,
+        }
     }
 }
 
@@ -129,7 +143,12 @@ pub struct BlackWatch {
 pub const BLACK_AFTER_MS: u64 = 4000;
 
 impl BlackWatch {
-    pub fn update(&mut self, now_ms: u64, black: bool, text_seen_before: bool) -> Option<BlackEvent> {
+    pub fn update(
+        &mut self,
+        now_ms: u64,
+        black: bool,
+        text_seen_before: bool,
+    ) -> Option<BlackEvent> {
         if !black {
             self.since = None;
             return std::mem::take(&mut self.announced).then_some(BlackEvent::Ended);
@@ -153,7 +172,9 @@ mod tests {
         for y in 0..h {
             for x in 0..w {
                 let i = ((y * w + x) * 4) as usize;
-                let on = block.is_some_and(|(bx, by, bw, bh)| x >= bx && x < bx + bw && y >= by && y < by + bh);
+                let on = block.is_some_and(|(bx, by, bw, bh)| {
+                    x >= bx && x < bx + bw && y >= by && y < by + bh
+                });
                 let v = if on { 255 } else { grey };
                 px[i..i + 4].copy_from_slice(&[v, v, v, 255]);
             }
@@ -177,7 +198,11 @@ mod tests {
         // Compression noise: the whole frame a few levels brighter.
         assert!(!d.changed(signature(&frame(400, 80, 46, None), 400, 80)));
         // A word: a bright block of 60x20 pixels.
-        assert!(d.changed(signature(&frame(400, 80, 40, Some((100, 30, 60, 20))), 400, 80)));
+        assert!(d.changed(signature(
+            &frame(400, 80, 40, Some((100, 30, 60, 20))),
+            400,
+            80
+        )));
     }
 
     #[test]
@@ -205,12 +230,20 @@ mod tests {
     #[test]
     fn a_black_frame_is_black_and_one_with_text_is_not() {
         assert!(is_black(&frame(300, 60, 0, None), 300, 60));
-        assert!(!is_black(&frame(300, 60, 0, Some((0, 0, 300, 60))), 300, 60));
-        assert!(!is_black(&frame(300, 60, 12, None), 300, 60), "dark grey is not protected video");
+        assert!(!is_black(
+            &frame(300, 60, 0, Some((0, 0, 300, 60))),
+            300,
+            60
+        ));
+        assert!(
+            !is_black(&frame(300, 60, 12, None), 300, 60),
+            "dark grey is not protected video"
+        );
     }
 
     #[test]
-    fn a_region_that_stays_black_is_reported_once_after_a_few_seconds_and_only_if_no_text_was_seen() {
+    fn a_region_that_stays_black_is_reported_once_after_a_few_seconds_and_only_if_no_text_was_seen()
+    {
         let mut w = BlackWatch::default();
         assert_eq!(w.update(0, true, false), None);
         assert_eq!(w.update(3000, true, false), None);

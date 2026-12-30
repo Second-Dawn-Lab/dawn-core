@@ -11,7 +11,15 @@ pub const MAX_SIDE: u32 = 10_000;
 
 /// By how much to enlarge an image (1 = leave as is).
 pub fn upscale_factor(width: u32, height: u32) -> u32 {
-    let factor = if width <= SMALL_WIDTH && height <= SMALL_HEIGHT { if height < 300 { 3 } else { 2 } } else { 1 };
+    let factor = if width <= SMALL_WIDTH && height <= SMALL_HEIGHT {
+        if height < 300 {
+            3
+        } else {
+            2
+        }
+    } else {
+        1
+    };
     // Never produce an image the engine cannot take.
     let mut f = factor;
     while f > 1 && (width * f > MAX_SIDE || height * f > MAX_SIDE) {
@@ -27,7 +35,11 @@ pub fn fit_max_side(image: OcrImage) -> OcrImage {
         return image;
     }
     let ratio = MAX_SIDE as f32 / longest as f32;
-    resize(&image, ((image.width as f32 * ratio) as u32).max(1), ((image.height as f32 * ratio) as u32).max(1))
+    resize(
+        &image,
+        ((image.width as f32 * ratio) as u32).max(1),
+        ((image.height as f32 * ratio) as u32).max(1),
+    )
 }
 
 /// Enlarge by `factor` (bilinear).
@@ -61,7 +73,11 @@ pub fn resize(src: &OcrImage, width: u32, height: u32) -> OcrImage {
             }
         }
     }
-    OcrImage { width, height, rgba }
+    OcrImage {
+        width,
+        height,
+        rgba,
+    }
 }
 
 /// Selections this short hold small text (a line or two of 9 to 12 pixel letters). Measured on generated
@@ -75,7 +91,10 @@ pub fn scales(width: u32, height: u32) -> Vec<u32> {
     if height >= SMALL_TEXT_HEIGHT || width > SMALL_WIDTH {
         return vec![upscale_factor(width, height)];
     }
-    [2u32, 3].into_iter().filter(|f| width * f <= MAX_SIDE && height * f <= MAX_SIDE).collect()
+    [2u32, 3]
+        .into_iter()
+        .filter(|f| width * f <= MAX_SIDE && height * f <= MAX_SIDE)
+        .collect()
 }
 
 #[cfg(test)]
@@ -110,7 +129,13 @@ mod tests {
 
     #[test]
     fn resizing_keeps_colors_and_size() {
-        let img = OcrImage { width: 2, height: 2, rgba: vec![255, 0, 0, 255, 255, 0, 0, 255, 255, 0, 0, 255, 255, 0, 0, 255] };
+        let img = OcrImage {
+            width: 2,
+            height: 2,
+            rgba: vec![
+                255, 0, 0, 255, 255, 0, 0, 255, 255, 0, 0, 255, 255, 0, 0, 255,
+            ],
+        };
         let big = upscale(&img, 3);
         assert_eq!((big.width, big.height, big.rgba.len()), (6, 6, 6 * 6 * 4));
         assert!(big.rgba.chunks(4).all(|p| p == [255, 0, 0, 255]));
@@ -119,7 +144,11 @@ mod tests {
 
     #[test]
     fn oversized_images_are_shrunk() {
-        let img = OcrImage { width: 20_000, height: 10, rgba: vec![0; 20_000 * 10 * 4] };
+        let img = OcrImage {
+            width: 20_000,
+            height: 10,
+            rgba: vec![0; 20_000 * 10 * 4],
+        };
         let fit = fit_max_side(img);
         assert_eq!((fit.width, fit.height), (10_000, 5));
     }

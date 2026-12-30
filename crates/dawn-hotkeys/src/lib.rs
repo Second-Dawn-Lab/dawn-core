@@ -6,19 +6,21 @@
 //! - [`shortcut`]: parsing, display and conflict detection for shortcuts.
 //! - [`detector`]: the pure double-press state machine (no OS calls, fully unit-tested).
 //! - [`engine`]: one detector per configured shortcut.
+//! - [`health`]: when the keyboard hook is put back, and what is logged.
 //! - `windows`: the keyboard hook, foreground app and clipboard counter (Windows only for now).
 //!   macOS and Linux add their own module with the same four functions and `Hotkeys` type.
 
 pub mod detector;
 pub mod engine;
+pub mod health;
 pub mod shortcut;
 
 #[cfg(windows)]
 mod windows;
 #[cfg(windows)]
 pub use windows::{
-    clipboard_sequence, cursor_position, focus_window, foreground_process_name, foreground_window, left_button_down, send_paste,
-    window_exists, Hotkeys,
+    clipboard_sequence, cursor_position, focus_window, foreground_process_name, foreground_window,
+    left_button_down, send_paste, window_exists, Hotkeys,
 };
 
 #[cfg(not(windows))]
@@ -30,8 +32,21 @@ mod unsupported {
     pub struct Hotkeys;
 
     impl Hotkeys {
-        pub fn start(_shortcuts: Vec<(String, Shortcut)>, _on_event: impl Fn(&str, crate::detector::Outcome) + Send + 'static) -> io::Result<Self> {
-            Err(io::Error::new(io::ErrorKind::Unsupported, "global shortcuts are only implemented on Windows so far"))
+        pub fn start(
+            _shortcuts: Vec<(String, Shortcut)>,
+            _on_event: impl Fn(&str, crate::detector::Outcome) + Send + 'static,
+        ) -> io::Result<Self> {
+            Err(io::Error::new(
+                io::ErrorKind::Unsupported,
+                "global shortcuts are only implemented on Windows so far",
+            ))
+        }
+        pub fn start_with_log(
+            shortcuts: Vec<(String, Shortcut)>,
+            on_event: impl Fn(&str, crate::detector::Outcome) + Send + 'static,
+            _log: impl Fn(&str) + Send + Sync + 'static,
+        ) -> io::Result<Self> {
+            Self::start(shortcuts, on_event)
         }
         pub fn set_shortcuts(&self, _shortcuts: Vec<(String, Shortcut)>) {}
     }
@@ -60,8 +75,8 @@ mod unsupported {
 }
 #[cfg(not(windows))]
 pub use unsupported::{
-    clipboard_sequence, cursor_position, focus_window, foreground_process_name, foreground_window, left_button_down, send_paste,
-    window_exists, Hotkeys,
+    clipboard_sequence, cursor_position, focus_window, foreground_process_name, foreground_window,
+    left_button_down, send_paste, window_exists, Hotkeys,
 };
 
 /// Whether `process` (a file name such as "Code.exe") is on the block list. Names compare

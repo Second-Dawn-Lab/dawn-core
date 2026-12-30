@@ -15,6 +15,20 @@ Registering Ctrl+C with `RegisterHotKey` would take the key away from every othe
 
 Windows waits for a low-level hook callback on every key press. If it takes longer than `LowLevelHooksTimeout` (a few hundred milliseconds at most) Windows skips it, and after repeated timeouts may drop the hook. The callback therefore does nothing but a channel send. If the process dies, Windows removes the hook by itself. On quit the hook is removed explicitly; with the shortcut disabled in Settings no hook is installed at all, and nothing runs until the shortcut is pressed.
 
+## Keeping the shortcut alive (`health.rs`, issue #10)
+
+A shortcut can die without any error in two ways. Both are handled, without the user doing anything.
+
+**A modifier that stays "held".** The hook sees key events, not key states, and a release that happens where the hook does not reach is never delivered: the lock screen (Win+L itself), an administrator prompt, another desktop. The detector needs *exactly* the shortcut's modifiers, so a Win or Alt left over made every later Ctrl+C C a different combination, until the shortcuts were set again (turning one off and on in Settings did that). Now, with each press of a normal key, the hook reads which modifiers are really down, and remembered ones that are not are forgotten (`Detector::release_up`). Sleep, unlock and session changes reset the detectors as well.
+
+**A removed hook.** Windows removes a low-level hook that answered too slowly and does not say so. Against that:
+
+* the hook thread does nothing but the hook, and runs at highest priority;
+* a hidden window on that thread also gets the keyboard as raw input, a second way in; keys arriving there while the hook is silent mean it is gone, and it is installed again after three key presses (only the arrival is counted, not which key). Keys typed into the app's own windows are not counted: Windows does not call a process's own hook for them while it reads raw input, and the page handles those shortcuts itself;
+* the hook is put back after sleep, unlock, a session change, a display change and an Explorer restart, and every 45 s in any case (the new one first, then the old one removed).
+
+`Hotkeys::start_with_log` reports installs, losses, re-installs and stuck keys as lines of text, never what was typed; the quiet 45 s refresh is not logged. Tests: `health.rs` and `detector.rs` (no Windows needed), and `a_removed_hook_is_noticed_and_put_back` (ignored; removes the hook behind the detector's back and types F23 and F24).
+
 ## Limits
 
 - Windows only. `dawn-hotkeys` has the same public functions as stubs on other systems.

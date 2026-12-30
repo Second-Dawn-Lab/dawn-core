@@ -51,8 +51,8 @@ The packs live in the public Hugging Face model repo **[Second-Dawn-Lab/owll-lan
 
 1. Convert (see below) and copy the zips the catalog references into `tools/convert-models/out/`.
 2. `python tools/convert-models/make_model_card.py` writes `out/README.md` (the model card, generated from the catalog).
-3. `hf upload Second-Dawn-Lab/owll-language-packs tools/convert-models/out . --repo-type model` (one commit). Never put a token in a file; `hf auth login` stores it outside the repo.
-4. Put the new commit hash into the `urls` of the changed models and update `size`/`sha256` if the file changed. `cargo test -p dawn-models` fails if a url is not https, points at `/resolve/main/`, or lacks a commit hash.
+3. `hf upload Second-Dawn-Lab/owll-language-packs tools/convert-models/out . --repo-type model --include "<pack>.zip" "README.md"` (one commit; name the new files with `--include`, because `out/` also holds a research folder that must not be uploaded). Never put a token in a file; `hf auth login` stores it outside the repo.
+4. Put the new commit hash into the `urls` of the changed models and update `size`/`sha256` if the file changed. For packs added to the catalog before the upload (their urls carry the placeholder commit of forty zeros), `python tools/convert-models/set_pack_commit.py <commit> --repo owll-language-packs` does it. `cargo test -p dawn-models` fails if a url is not https, points at `/resolve/main/`, or lacks a commit hash.
 
 ### Adding a mirror (for example GitHub Releases)
 
@@ -77,6 +77,22 @@ Use release asset urls with a tag (never `releases/latest/...`). GitHub release 
 4. computes the size and sha256 and prints (or merges) `catalog.json` entries.
 
 Converted files go to `tools/convert-models/out/`, which is git-ignored.
+
+## Ukrainian (December 2026)
+
+Ukrainian does **not** use the small Opus-MT pair (`opus-mt-en-uk`, `opus-mt-uk-en`, 78 MB each). On a test of 30 sentences per direction
+the small English to Ukrainian model answered in **Russian** in 4 of 30 sentences ("Он сказал, что перезвонит мне ...") and scored about 9 chrF points
+below the bigger models; the small Ukrainian to English model was about 7 to 9 points below. The two packs that ship are
+
+| Direction | Model | License | Pack |
+|---|---|---|---|
+| English to Ukrainian | `Helsinki-NLP/opus-mt-tc-big-en-zle` (transformer-big; target token `>>ukr<<`, set as `prefix`) | CC-BY-4.0 | `opus-mt-tc-big-en-zle-ct2-int8.zip`, 221 MB |
+| Ukrainian to English | `Helsinki-NLP/opus-mt-tc-bible-big-sla-en` (all Slavic languages to English) | Apache-2.0 | `opus-mt-tc-bible-big-sla-en-ct2-int8.zip`, 222 MB |
+
+Together 442 MB, the size of the Urdu/Hindi pair. They were made with `package_multi.py` (see `tools/convert-models/README.md`, "Ukrainian"), not with
+`convert.py`, which would give the small pair. The Slavic models also serve other languages later (the `sla-en` model reads Polish, Czech, Bulgarian
+and more; `opus-mt-tc-bible-big-deu_eng_fra_por_spa-sla` writes them), so a new Slavic language may only need a new catalog entry. The full comparison, with
+sizes, speed and the pivot results, is in `docs/ukrainian.md`.
 
 ## Licensing and attribution
 

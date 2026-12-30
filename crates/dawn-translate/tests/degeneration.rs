@@ -15,7 +15,10 @@ use dawn_translate::{Ct2Engine, Ct2Options};
 fn engine() -> Ct2Engine {
     let store = ModelStore::open_default();
     let catalog = Arc::new(Catalog::bundled());
-    assert!(store.is_language_installed(&catalog, "de"), "install German first (Settings, Language packs)");
+    assert!(
+        store.is_language_installed(&catalog, "de"),
+        "install German first (Settings, Language packs)"
+    );
     Ct2Engine::new(store, catalog, &Ct2Options::default())
 }
 
@@ -30,10 +33,21 @@ fn the_reported_misspelled_sentence_never_comes_back_as_a_loop() {
         "pls sned me teh invoce befor frday",
         "hi how are you ? i m softwar devllper hi how are you ? i m softwar devllper",
     ] {
-        let out = engine.translate_detailed(source, "en", "de", &AtomicBool::new(false)).unwrap();
-        println!("{source:?} => {:?} (unclean: {:?})", out.text, out.segments.iter().map(|s| s.unclean).collect::<Vec<_>>());
+        let out = engine
+            .translate_detailed(source, "en", "de", &AtomicBool::new(false))
+            .unwrap();
+        println!(
+            "{source:?} => {:?} (unclean: {:?})",
+            out.text,
+            out.segments.iter().map(|s| s.unclean).collect::<Vec<_>>()
+        );
         assert!(!out.text.trim().is_empty());
-        assert_eq!(find_degeneration(source, &out.text), None, "a loop was shown: {}", out.text);
+        assert_eq!(
+            find_degeneration(source, &out.text),
+            None,
+            "a loop was shown: {}",
+            out.text
+        );
         assert!(!out.text.contains("n n n"), "{}", out.text);
     }
 }

@@ -37,19 +37,33 @@ const MAX_TOKENS: usize = 3000;
 
 pub fn diff_words(old: &str, new: &str) -> Vec<Piece> {
     if old == new {
-        return if old.is_empty() { vec![] } else { vec![Piece::Same { text: old.to_string() }] };
+        return if old.is_empty() {
+            vec![]
+        } else {
+            vec![Piece::Same {
+                text: old.to_string(),
+            }]
+        };
     }
     let a = tokens(old);
     let b = tokens(new);
     if a.len() > MAX_TOKENS || b.len() > MAX_TOKENS {
-        return vec![Piece::Change { id: 0, old: old.to_string(), new: new.to_string() }];
+        return vec![Piece::Change {
+            id: 0,
+            old: old.to_string(),
+            new: new.to_string(),
+        }];
     }
     // Longest common subsequence table.
     let (n, m) = (a.len(), b.len());
     let mut lcs = vec![vec![0u16; m + 1]; n + 1];
     for i in (0..n).rev() {
         for j in (0..m).rev() {
-            lcs[i][j] = if a[i] == b[j] { lcs[i + 1][j + 1] + 1 } else { lcs[i + 1][j].max(lcs[i][j + 1]) };
+            lcs[i][j] = if a[i] == b[j] {
+                lcs[i + 1][j + 1] + 1
+            } else {
+                lcs[i + 1][j].max(lcs[i][j + 1])
+            };
         }
     }
     // Walk both token lists; equal tokens are "same", the rest collects into changes.
@@ -57,12 +71,17 @@ pub fn diff_words(old: &str, new: &str) -> Vec<Piece> {
     let (mut i, mut j) = (0, 0);
     let (mut del, mut ins, mut same) = (String::new(), String::new(), String::new());
     let mut id = 0;
-    let push_change = |pieces: &mut Vec<Piece>, del: &mut String, ins: &mut String, id: &mut usize| {
-        if !del.is_empty() || !ins.is_empty() {
-            pieces.push(Piece::Change { id: *id, old: std::mem::take(del), new: std::mem::take(ins) });
-            *id += 1;
-        }
-    };
+    let push_change =
+        |pieces: &mut Vec<Piece>, del: &mut String, ins: &mut String, id: &mut usize| {
+            if !del.is_empty() || !ins.is_empty() {
+                pieces.push(Piece::Change {
+                    id: *id,
+                    old: std::mem::take(del),
+                    new: std::mem::take(ins),
+                });
+                *id += 1;
+            }
+        };
     while i < n || j < m {
         if i < n && j < m && a[i] == b[j] {
             if !del.is_empty() || !ins.is_empty() {
@@ -74,7 +93,9 @@ pub fn diff_words(old: &str, new: &str) -> Vec<Piece> {
             continue;
         }
         if !same.is_empty() {
-            pieces.push(Piece::Same { text: std::mem::take(&mut same) });
+            pieces.push(Piece::Same {
+                text: std::mem::take(&mut same),
+            });
         }
         if j >= m || (i < n && lcs[i + 1][j] >= lcs[i][j + 1]) {
             del.push_str(a[i]);
@@ -103,8 +124,13 @@ fn merge_neighbours(pieces: Vec<Piece>) -> Vec<Piece> {
                     && matches!(&out[n - 1], Piece::Same { text } if text.trim().is_empty())
                     && matches!(&out[n - 2], Piece::Change { .. });
                 if glued {
-                    let Some(Piece::Same { text: space }) = out.pop() else { unreachable!() };
-                    if let Some(Piece::Change { old: o, new: nw, .. }) = out.last_mut() {
+                    let Some(Piece::Same { text: space }) = out.pop() else {
+                        unreachable!()
+                    };
+                    if let Some(Piece::Change {
+                        old: o, new: nw, ..
+                    }) = out.last_mut()
+                    {
                         o.push_str(&space);
                         o.push_str(&old);
                         nw.push_str(&space);
@@ -148,7 +174,10 @@ pub fn apply(pieces: &[Piece], accepted: &[bool]) -> String {
 }
 
 pub fn change_count(pieces: &[Piece]) -> usize {
-    pieces.iter().filter(|p| matches!(p, Piece::Change { .. })).count()
+    pieces
+        .iter()
+        .filter(|p| matches!(p, Piece::Change { .. }))
+        .count()
 }
 
 #[cfg(test)]
@@ -168,7 +197,10 @@ mod tests {
 
     #[test]
     fn accepting_everything_gives_the_new_text_and_nothing_the_old_one() {
-        let (old, new) = ("Yesterday me and him goes to the shop and buyed three apple.", "Yesterday he and I went to the shop and bought three apples.");
+        let (old, new) = (
+            "Yesterday me and him goes to the shop and buyed three apple.",
+            "Yesterday he and I went to the shop and bought three apples.",
+        );
         let d = diff_words(old, new);
         assert!(change_count(&d) >= 3);
         assert_eq!(apply(&d, &all(&d, true)), new);
@@ -195,7 +227,13 @@ mod tests {
 
     #[test]
     fn whole_rewrites_and_empty_sides_round_trip() {
-        for (a, b) in [("", "new"), ("old", ""), ("a b c", "x y z"), ("Zeile eins\nZeile zwei", "Zeile eins\nZeile 2"), ("Ein  Test", "Ein Test")] {
+        for (a, b) in [
+            ("", "new"),
+            ("old", ""),
+            ("a b c", "x y z"),
+            ("Zeile eins\nZeile zwei", "Zeile eins\nZeile 2"),
+            ("Ein  Test", "Ein Test"),
+        ] {
             let d = diff_words(a, b);
             assert_eq!(apply(&d, &all(&d, true)), b, "{a:?} -> {b:?}");
             assert_eq!(apply(&d, &all(&d, false)), a, "{a:?} -> {b:?}");

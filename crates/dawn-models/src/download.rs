@@ -43,7 +43,11 @@ pub fn file_url_to_path(url: &str) -> Option<PathBuf> {
     let decoded = percent_decode(rest);
     // `file:///C:/x` leaves "/C:/x": drop the slash before a drive letter.
     let bytes = decoded.as_bytes();
-    let path = if bytes.len() > 2 && bytes[0] == b'/' && bytes[2] == b':' { &decoded[1..] } else { &decoded[..] };
+    let path = if bytes.len() > 2 && bytes[0] == b'/' && bytes[2] == b':' {
+        &decoded[1..]
+    } else {
+        &decoded[..]
+    };
     Some(PathBuf::from(path))
 }
 
@@ -88,7 +92,9 @@ fn pump(
             file.flush()?;
             return Err(ModelError::Cancelled);
         }
-        let n = reader.read(&mut buf).map_err(|e| ModelError::Network(e.to_string()))?;
+        let n = reader
+            .read(&mut buf)
+            .map_err(|e| ModelError::Network(e.to_string()))?;
         if n == 0 {
             break;
         }
@@ -100,8 +106,15 @@ fn pump(
     Ok(())
 }
 
-fn copy_local(src: &Path, dest: &Path, existing: u64, cancel: &AtomicBool, on_progress: &mut dyn FnMut(u64, u64)) -> Result<()> {
-    let mut input = File::open(src).map_err(|e| ModelError::Network(format!("{}: {e}", src.display())))?;
+fn copy_local(
+    src: &Path,
+    dest: &Path,
+    existing: u64,
+    cancel: &AtomicBool,
+    on_progress: &mut dyn FnMut(u64, u64),
+) -> Result<()> {
+    let mut input =
+        File::open(src).map_err(|e| ModelError::Network(format!("{}: {e}", src.display())))?;
     let total = input.metadata()?.len();
     let resume = if existing <= total { existing } else { 0 };
     input.seek(SeekFrom::Start(resume))?;
@@ -117,9 +130,13 @@ fn fetch_http(
     cancel: &AtomicBool,
     on_progress: &mut dyn FnMut(u64, u64),
 ) -> Result<()> {
-    let mut builder = ureq::AgentBuilder::new().timeout_connect(Duration::from_secs(20)).timeout_read(Duration::from_secs(60));
+    let mut builder = ureq::AgentBuilder::new()
+        .timeout_connect(Duration::from_secs(20))
+        .timeout_read(Duration::from_secs(60));
     if let Some(proxy) = proxy.filter(|p| !p.trim().is_empty()) {
-        builder = builder.proxy(ureq::Proxy::new(proxy).map_err(|e| ModelError::Network(format!("bad proxy: {e}")))?);
+        builder = builder.proxy(
+            ureq::Proxy::new(proxy).map_err(|e| ModelError::Network(format!("bad proxy: {e}")))?,
+        );
     }
     let agent = builder.build();
 
@@ -137,9 +154,16 @@ fn fetch_http(
         Err(e) => return Err(ModelError::Network(e.to_string())),
     };
 
-    let length: u64 = response.header("Content-Length").and_then(|v| v.parse().ok()).unwrap_or(0);
+    let length: u64 = response
+        .header("Content-Length")
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(0);
     // 206 = the server honored the range; 200 = it sent everything from the start.
-    let (resume, total) = if response.status() == 206 { (existing, existing + length) } else { (0, length) };
+    let (resume, total) = if response.status() == 206 {
+        (existing, existing + length)
+    } else {
+        (0, length)
+    };
     let mut file = open_for_append(dest, resume)?;
     let mut reader = response.into_reader();
     pump(&mut reader, &mut file, resume, total, cancel, on_progress)
@@ -151,15 +175,28 @@ mod tests {
 
     #[test]
     fn converts_file_urls() {
-        assert_eq!(file_url_to_path("file:///C:/models/a%20b/m.zip").unwrap(), PathBuf::from("C:/models/a b/m.zip"));
-        assert_eq!(file_url_to_path("file:///tmp/m.zip").unwrap(), PathBuf::from("/tmp/m.zip"));
+        assert_eq!(
+            file_url_to_path("file:///C:/models/a%20b/m.zip").unwrap(),
+            PathBuf::from("C:/models/a b/m.zip")
+        );
+        assert_eq!(
+            file_url_to_path("file:///tmp/m.zip").unwrap(),
+            PathBuf::from("/tmp/m.zip")
+        );
         assert!(file_url_to_path("https://example.org/m.zip").is_none());
     }
 
     #[test]
     fn rejects_unknown_schemes() {
         let cancel = AtomicBool::new(false);
-        let err = download("ftp://x/y", &std::env::temp_dir().join("dawn-never"), None, &cancel, &mut |_, _| {}).unwrap_err();
+        let err = download(
+            "ftp://x/y",
+            &std::env::temp_dir().join("dawn-never"),
+            None,
+            &cancel,
+            &mut |_, _| {},
+        )
+        .unwrap_err();
         assert_eq!(err.code(), "network");
     }
 }

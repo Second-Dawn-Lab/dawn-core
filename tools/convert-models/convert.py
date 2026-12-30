@@ -43,6 +43,7 @@ NAMES = {
     "ru": ("Russian", "Русский"),
     "zh": ("Chinese", "中文"),
     "ja": ("Japanese", "日本語"),
+    "uk": ("Ukrainian", "Українська"),
 }
 
 

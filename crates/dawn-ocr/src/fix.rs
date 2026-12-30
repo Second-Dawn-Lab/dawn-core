@@ -9,7 +9,10 @@
 const COMMA_LOOKALIKES: &[char] = &['t', 'r', 'l', 'i', 'j'];
 
 fn tokens(text: &str) -> impl Iterator<Item = &str> {
-    text.split(|c: char| c.is_whitespace() || matches!(c, '(' | ')' | '[' | ']' | ',' | ';' | ':' | '!' | '?' | '"')).filter(|t| !t.is_empty())
+    text.split(|c: char| {
+        c.is_whitespace() || matches!(c, '(' | ')' | '[' | ']' | ',' | ';' | ':' | '!' | '?' | '"')
+    })
+    .filter(|t| !t.is_empty())
 }
 
 fn strip_edges(token: &str) -> &str {
@@ -18,7 +21,11 @@ fn strip_edges(token: &str) -> &str {
 
 /// Words of the text as they stand alone (lowercase), for evidence.
 fn vocabulary(text: &str) -> std::collections::HashSet<String> {
-    tokens(text).map(strip_edges).filter(|t| t.chars().count() >= 3 && t.chars().all(char::is_alphabetic)).map(str::to_lowercase).collect()
+    tokens(text)
+        .map(strip_edges)
+        .filter(|t| t.chars().count() >= 3 && t.chars().all(char::is_alphabetic))
+        .map(str::to_lowercase)
+        .collect()
 }
 
 /// Fix what can be fixed with confidence.
@@ -30,7 +37,10 @@ fn vocabulary(text: &str) -> std::collections::HashSet<String> {
 ///   a lowercase word, `with` elsewhere): lowercased.
 pub fn fix_slips(text: &str) -> String {
     let vocab = vocabulary(text);
-    text.split('\n').map(|line| fix_line(line, &vocab, text)).collect::<Vec<_>>().join("\n")
+    text.split('\n')
+        .map(|line| fix_line(line, &vocab, text))
+        .collect::<Vec<_>>()
+        .join("\n")
 }
 
 fn fix_line(line: &str, vocab: &std::collections::HashSet<String>, whole: &str) -> String {
@@ -44,19 +54,31 @@ fn fix_line(line: &str, vocab: &std::collections::HashSet<String>, whole: &str) 
     out.join(" ")
 }
 
-fn fix_word(word: &str, previous: Option<&str>, next: Option<&str>, vocab: &std::collections::HashSet<String>, whole: &str) -> String {
+fn fix_word(
+    word: &str,
+    previous: Option<&str>,
+    next: Option<&str>,
+    vocab: &std::collections::HashSet<String>,
+    whole: &str,
+) -> String {
     let chars: Vec<char> = word.chars().collect();
 
     // `)r`, `]t`: a bracket followed by one stray lowercase letter and then the end of the word.
     if chars.len() >= 3 {
         let (last, before) = (chars[chars.len() - 1], chars[chars.len() - 2]);
-        if matches!(before, ')' | ']') && COMMA_LOOKALIKES.contains(&last) && chars[..chars.len() - 2].iter().any(|c| c.is_alphanumeric()) {
+        if matches!(before, ')' | ']')
+            && COMMA_LOOKALIKES.contains(&last)
+            && chars[..chars.len() - 2].iter().any(|c| c.is_alphanumeric())
+        {
             return format!("{},", chars[..chars.len() - 1].iter().collect::<String>());
         }
     }
 
     // `detectiont` -> `detection,`
-    if chars.len() >= 5 && chars.iter().all(|c| c.is_alphabetic()) && chars.last().is_some_and(|c| COMMA_LOOKALIKES.contains(c)) {
+    if chars.len() >= 5
+        && chars.iter().all(|c| c.is_alphabetic())
+        && chars.last().is_some_and(|c| COMMA_LOOKALIKES.contains(c))
+    {
         let base: String = chars[..chars.len() - 1].iter().collect();
         let continues = next.is_some_and(|n| n.chars().next().is_some_and(char::is_lowercase));
         let base_known = vocab.contains(&base.to_lowercase());
@@ -70,8 +92,14 @@ fn fix_word(word: &str, previous: Option<&str>, next: Option<&str>, vocab: &std:
     // `With` in the middle of a sentence
     if chars.len() >= 3 && chars[0].is_uppercase() && chars[1..].iter().all(|c| c.is_lowercase()) {
         let lower = word.to_lowercase();
-        let mid_sentence = previous.is_some_and(|p| p.chars().last().is_some_and(|c| c.is_lowercase() || c == ','));
-        let seen_lowercase = whole.split(|c: char| !c.is_alphabetic()).any(|t| t == lower);
+        let mid_sentence = previous.is_some_and(|p| {
+            p.chars()
+                .last()
+                .is_some_and(|c| c.is_lowercase() || c == ',')
+        });
+        let seen_lowercase = whole
+            .split(|c: char| !c.is_alphabetic())
+            .any(|t| t == lower);
         if mid_sentence && seen_lowercase {
             return lower;
         }
@@ -90,8 +118,14 @@ pub fn slips_against(reading: &str, other: &str) -> usize {
             if n < 4 {
                 return false;
             }
-            let (head, last) = (&t[..t.len() - t.chars().last().map_or(0, char::len_utf8)], t.chars().last().unwrap_or(' '));
-            COMMA_LOOKALIKES.contains(&last) && (theirs.contains(format!("{head},").as_str()) || theirs.contains(format!("{head}.").as_str()) || theirs.contains(head))
+            let (head, last) = (
+                &t[..t.len() - t.chars().last().map_or(0, char::len_utf8)],
+                t.chars().last().unwrap_or(' '),
+            );
+            COMMA_LOOKALIKES.contains(&last)
+                && (theirs.contains(format!("{head},").as_str())
+                    || theirs.contains(format!("{head}.").as_str())
+                    || theirs.contains(head))
         })
         .count()
 }
@@ -105,10 +139,21 @@ fn tokens_keep_punctuation(text: &str) -> impl Iterator<Item = &str> {
 pub fn oddities(text: &str) -> usize {
     text.split_whitespace()
         .filter(|word| {
-            let chars: Vec<char> = word.trim_start_matches(|c: char| !c.is_alphanumeric()).chars().collect();
-            let inner_symbol = chars.windows(3).any(|w| w[0].is_alphabetic() && matches!(w[1], ':' | '%' | '|' | '^' | '~' | '@' | '#') && w[2].is_alphabetic());
-            let capital_tail = chars.len() >= 4 && chars[..chars.len() - 1].iter().all(|c| c.is_lowercase()) && chars[chars.len() - 1].is_uppercase();
-            let trailing_symbol = chars.len() >= 3 && chars[0].is_alphabetic() && matches!(chars[chars.len() - 1], '%' | '|' | '^' | '~') ;
+            let chars: Vec<char> = word
+                .trim_start_matches(|c: char| !c.is_alphanumeric())
+                .chars()
+                .collect();
+            let inner_symbol = chars.windows(3).any(|w| {
+                w[0].is_alphabetic()
+                    && matches!(w[1], ':' | '%' | '|' | '^' | '~' | '@' | '#')
+                    && w[2].is_alphabetic()
+            });
+            let capital_tail = chars.len() >= 4
+                && chars[..chars.len() - 1].iter().all(|c| c.is_lowercase())
+                && chars[chars.len() - 1].is_uppercase();
+            let trailing_symbol = chars.len() >= 3
+                && chars[0].is_alphabetic()
+                && matches!(chars[chars.len() - 1], '%' | '|' | '^' | '~');
             inner_symbol || capital_tail || trailing_symbol
         })
         .count()
@@ -120,7 +165,12 @@ pub fn cleaner(readings: &[String]) -> usize {
     let mut best = 0;
     let mut best_cost = usize::MAX;
     for (i, reading) in readings.iter().enumerate() {
-        let slips: usize = readings.iter().enumerate().filter(|(j, _)| *j != i).map(|(_, other)| slips_against(reading, other)).sum();
+        let slips: usize = readings
+            .iter()
+            .enumerate()
+            .filter(|(j, _)| *j != i)
+            .map(|(_, other)| slips_against(reading, other))
+            .sum();
         let cost = slips + oddities(reading);
         if cost < best_cost {
             best = i;
@@ -136,32 +186,51 @@ mod tests {
 
     #[test]
     fn a_letter_glued_to_a_closing_bracket_was_a_comma() {
-        assert_eq!(fix_slips("Packs are converted to CTranslate2 (int8)r and stored"), "Packs are converted to CTranslate2 (int8), and stored");
+        assert_eq!(
+            fix_slips("Packs are converted to CTranslate2 (int8)r and stored"),
+            "Packs are converted to CTranslate2 (int8), and stored"
+        );
         assert_eq!(fix_slips("see [1]t and more"), "see [1], and more");
     }
 
     #[test]
     fn a_word_with_a_glued_comma_lookalike_is_fixed_when_the_text_has_the_base_word() {
         let text = "Language detection is local. We run detectiont and then translate";
-        assert_eq!(fix_slips(text), "Language detection is local. We run detection, and then translate");
+        assert_eq!(
+            fix_slips(text),
+            "Language detection is local. We run detection, and then translate"
+        );
     }
 
     #[test]
     fn real_words_that_end_in_those_letters_are_never_touched() {
-        for text in ["The result is that a hub transfers text to the part", "Print the report and insert the list", "Hello world it works"] {
+        for text in [
+            "The result is that a hub transfers text to the part",
+            "Print the report and insert the list",
+            "Hello world it works",
+        ] {
             assert_eq!(fix_slips(text), text);
         }
         // `part` exists in the text without the final letter ("par") only by accident: no evidence, no change.
-        assert_eq!(fix_slips("par and part continue here"), "par and part continue here");
+        assert_eq!(
+            fix_slips("par and part continue here"),
+            "par and part continue here"
+        );
     }
 
     #[test]
     fn a_capital_in_the_middle_of_a_sentence_is_lowercased_only_with_evidence() {
-        assert_eq!(fix_slips("Install the app with care and With the app you can start"), "Install the app with care and with the app you can start");
+        assert_eq!(
+            fix_slips("Install the app with care and With the app you can start"),
+            "Install the app with care and with the app you can start"
+        );
         // Names and no lowercase twin in the text: unchanged.
         assert_eq!(fix_slips("Ask Anna about Berlin"), "Ask Anna about Berlin");
         // After a full stop a capital is right.
-        assert_eq!(fix_slips("It works. With care it lasts, and with luck too"), "It works. With care it lasts, and with luck too");
+        assert_eq!(
+            fix_slips("It works. With care it lasts, and with luck too"),
+            "It works. With care it lasts, and with luck too"
+        );
     }
 
     #[test]
@@ -181,7 +250,10 @@ mod tests {
     #[test]
     fn odd_words_count_against_a_reading() {
         assert_eq!(oddities("Pscks are inst:ll and (int8% with the modeL"), 3);
-        assert_eq!(oddities("Packs are installed (int8), with the model and CTranslate2"), 0);
+        assert_eq!(
+            oddities("Packs are installed (int8), with the model and CTranslate2"),
+            0
+        );
         let noisy = "Download the psck inst:ll it".to_string();
         let clean = "Download the pack install it".to_string();
         assert_eq!(cleaner(&[noisy.clone(), clean.clone()]), 1);

@@ -22,7 +22,10 @@ fn lines(path: &str) -> Box<dyn BufRead> {
     if path == "-" {
         Box::new(BufReader::with_capacity(1 << 20, std::io::stdin()))
     } else {
-        Box::new(BufReader::with_capacity(1 << 20, std::fs::File::open(path).unwrap_or_else(|e| panic!("cannot open {path}: {e}"))))
+        Box::new(BufReader::with_capacity(
+            1 << 20,
+            std::fs::File::open(path).unwrap_or_else(|e| panic!("cannot open {path}: {e}")),
+        ))
     }
 }
 
@@ -51,7 +54,11 @@ fn for_each_line(path: &str, mut f: impl FnMut(&str)) {
 /// Stream a URL through `curl` without storing it.
 fn curl_lines(url: &str, mut f: impl FnMut(&str)) {
     use std::process::{Command, Stdio};
-    let mut child = Command::new("curl").args(["-sL", "--fail", url]).stdout(Stdio::piped()).spawn().unwrap_or_else(|e| panic!("cannot start curl: {e}"));
+    let mut child = Command::new("curl")
+        .args(["-sL", "--fail", url])
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap_or_else(|e| panic!("cannot start curl: {e}"));
     let mut reader = BufReader::with_capacity(1 << 20, child.stdout.take().expect("curl output"));
     let mut buf = Vec::new();
     loop {
@@ -77,7 +84,8 @@ fn curl_lines(url: &str, mut f: impl FnMut(&str)) {
 }
 
 fn pair(lang: &str, name: &str, out: &str) {
-    let base = |n: &str| format!("https://kaikki.org/dictionary/{n}/kaikki.org-dictionary-{n}.jsonl");
+    let base =
+        |n: &str| format!("https://kaikki.org/dictionary/{n}/kaikki.org-dictionary-{n}.jsonl");
     let mut to_en = Collector::new();
     let mut from_en = Collector::new();
     curl_lines(&base(name), |line| {
@@ -100,7 +108,10 @@ fn pair(lang: &str, name: &str, out: &str) {
         let bytes = writer.finish();
         let path = format!("{out}/{source}-{target}.dict");
         std::fs::write(&path, &bytes).expect("cannot write the dictionary file");
-        stats.push(format!("\"{source}-{target}\": {{\"entries\": {entries}, \"keys\": {keys}, \"bytes\": {}}}", bytes.len()));
+        stats.push(format!(
+            "\"{source}-{target}\": {{\"entries\": {entries}, \"keys\": {keys}, \"bytes\": {}}}",
+            bytes.len()
+        ));
     }
     println!("{{\"lang\": \"{lang}\", {}}}", stats.join(", "));
 }
@@ -111,7 +122,10 @@ fn main() {
         pair(&args[1], &args[2], &args[3]);
         return;
     }
-    let ok = matches!((args.first().map(String::as_str), args.len()), (Some("to-english"), 4) | (Some("from-english"), 5));
+    let ok = matches!(
+        (args.first().map(String::as_str), args.len()),
+        (Some("to-english"), 4) | (Some("from-english"), 5)
+    );
     if !ok {
         eprintln!("usage: dawn-dict-build pair <lang> <Language name> <out folder>
        dawn-dict-build to-english <lang> <extract|-> <out.dict>\n       dawn-dict-build from-english <lang> <words-of-lang.jsonl> <english.jsonl|-> <out.dict>");
@@ -129,7 +143,10 @@ fn main() {
         (lang.as_str(), "en", &args[3])
     } else {
         for_each_line(&args[2], |line| collector.feed_reverse(line, lang));
-        eprintln!("{} lines read, {} unreadable", collector.lines, collector.skipped_lines);
+        eprintln!(
+            "{} lines read, {} unreadable",
+            collector.lines, collector.skipped_lines
+        );
         for_each_line(&args[3], |line| {
             collector.feed_translations(line, lang);
             if collector.lines % 200_000 == 0 {
@@ -138,10 +155,16 @@ fn main() {
         });
         ("en", lang.as_str(), &args[4])
     };
-    eprintln!("{} lines in all, {} unreadable", collector.lines, collector.skipped_lines);
+    eprintln!(
+        "{} lines in all, {} unreadable",
+        collector.lines, collector.skipped_lines
+    );
     let writer = collector.finish(source, target);
     let (entries, keys) = (writer.entry_count(), writer.key_count());
     let bytes = writer.finish();
     std::fs::write(out, &bytes).expect("cannot write the dictionary file");
-    println!("{out}: {entries} entries, {keys} keys, {} bytes", bytes.len());
+    println!(
+        "{out}: {entries} entries, {keys} keys, {} bytes",
+        bytes.len()
+    );
 }

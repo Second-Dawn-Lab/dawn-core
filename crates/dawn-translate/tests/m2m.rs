@@ -75,12 +75,26 @@ impl ct2rs::Tokenizer for LangTokenTokenizer {
 
 fn working_set_mb() -> u64 {
     let script = format!("(Get-Process -Id {}).WorkingSet64", std::process::id());
-    let out = std::process::Command::new("powershell").args(["-NoProfile", "-Command", &script]).output().unwrap();
-    String::from_utf8_lossy(&out.stdout).trim().parse::<u64>().unwrap_or(0) / 1_000_000
+    let out = std::process::Command::new("powershell")
+        .args(["-NoProfile", "-Command", &script])
+        .output()
+        .unwrap();
+    String::from_utf8_lossy(&out.stdout)
+        .trim()
+        .parse::<u64>()
+        .unwrap_or(0)
+        / 1_000_000
 }
 
 fn dir_size_mb(dir: &PathBuf) -> f64 {
-    std::fs::read_dir(dir).unwrap().filter_map(|e| e.ok()).filter_map(|e| e.metadata().ok()).filter(|m| m.is_file()).map(|m| m.len()).sum::<u64>() as f64 / 1e6
+    std::fs::read_dir(dir)
+        .unwrap()
+        .filter_map(|e| e.ok())
+        .filter_map(|e| e.metadata().ok())
+        .filter(|m| m.is_file())
+        .map(|m| m.len())
+        .sum::<u64>() as f64
+        / 1e6
 }
 
 fn median(mut runs: Vec<Duration>) -> Duration {
@@ -89,16 +103,31 @@ fn median(mut runs: Vec<Duration>) -> Duration {
 }
 
 fn options() -> TranslationOptions<String, String> {
-    TranslationOptions { beam_size: 2, max_decoding_length: 256, ..Default::default() }
+    TranslationOptions {
+        beam_size: 2,
+        max_decoding_length: 256,
+        ..Default::default()
+    }
 }
 
 fn model_dir(var: &str) -> PathBuf {
-    PathBuf::from(std::env::var(var).unwrap_or_else(|_| panic!("set {var} to the converted model folder")))
+    PathBuf::from(
+        std::env::var(var).unwrap_or_else(|_| panic!("set {var} to the converted model folder")),
+    )
 }
 
 /// Run `sentences` one by one (like the app's quality test) and report time and memory.
-fn run(label: &str, translate: &dyn Fn(&str, &str) -> String, pairs: &[(&str, &str)], before_mb: u64, size_mb: f64) {
-    println!("M|{label}|disk {size_mb:.0} MB|memory after load {} MB (before {before_mb} MB)", working_set_mb());
+fn run(
+    label: &str,
+    translate: &dyn Fn(&str, &str) -> String,
+    pairs: &[(&str, &str)],
+    before_mb: u64,
+    size_mb: f64,
+) {
+    println!(
+        "M|{label}|disk {size_mb:.0} MB|memory after load {} MB (before {before_mb} MB)",
+        working_set_mb()
+    );
     for (pair, target) in pairs {
         let mut times = Vec::new();
         for (i, sentence) in ENGLISH.iter().enumerate() {
@@ -108,7 +137,11 @@ fn run(label: &str, translate: &dyn Fn(&str, &str) -> String, pairs: &[(&str, &s
             println!("M|{label}|{pair}|{:02}|{sentence}|{out}", i + 1);
         }
         let total: Duration = times.iter().sum();
-        println!("M|{label}|{pair}|timing|median {} ms per sentence, {} ms for all 10", median(times).as_millis(), total.as_millis());
+        println!(
+            "M|{label}|{pair}|timing|median {} ms per sentence, {} ms for all 10",
+            median(times).as_millis(),
+            total.as_millis()
+        );
     }
 }
 
@@ -118,17 +151,39 @@ fn m2m100_1_2b() {
     let dir = model_dir("DAWN_M2M_DIR");
     let before = working_set_mb();
     let t = Instant::now();
-    let spm = Spm::from_file(dir.join("sentencepiece.bpe.model"), dir.join("sentencepiece.bpe.model")).unwrap();
-    let tokenizer = M2mTokenizer { spm, source_lang: "__en__".into() };
-    let config = Config { num_threads_per_replica: 4, ..Config::default() };
+    let spm = Spm::from_file(
+        dir.join("sentencepiece.bpe.model"),
+        dir.join("sentencepiece.bpe.model"),
+    )
+    .unwrap();
+    let tokenizer = M2mTokenizer {
+        spm,
+        source_lang: "__en__".into(),
+    };
+    let config = Config {
+        num_threads_per_replica: 4,
+        ..Config::default()
+    };
     let translator = Translator::with_tokenizer(&dir, tokenizer, &config).unwrap();
     println!("M|m2m100-1.2B|load time {} ms", t.elapsed().as_millis());
     let translate = |text: &str, target: &str| -> String {
         let prefixes = vec![vec![format!("__{target}__")]];
-        translator.translate_batch_with_target_prefix(&[text], &prefixes, &options(), None).unwrap().remove(0).0.trim().to_string()
+        translator
+            .translate_batch_with_target_prefix(&[text], &prefixes, &options(), None)
+            .unwrap()
+            .remove(0)
+            .0
+            .trim()
+            .to_string()
     };
     translate("Warm up.", "de"); // first call after loading is slower
-    run("m2m100-1.2B", &translate, &[("en-ur", "ur"), ("en-ja", "ja"), ("en-de", "de")], before, dir_size_mb(&dir));
+    run(
+        "m2m100-1.2B",
+        &translate,
+        &[("en-ur", "ur"), ("en-ja", "ja"), ("en-de", "de")],
+        before,
+        dir_size_mb(&dir),
+    );
 }
 
 /// The newest Helsinki-NLP multi-target models (2024, Apache-2.0): the target language is chosen
@@ -137,7 +192,10 @@ fn bible(label: &str, var: &str, pairs: &[(&str, &str)]) {
     let dir = model_dir(var);
     let before = working_set_mb();
     let t = Instant::now();
-    let config = Config { num_threads_per_replica: 4, ..Config::default() };
+    let config = Config {
+        num_threads_per_replica: 4,
+        ..Config::default()
+    };
     let spm = Spm::from_file(dir.join("source.spm"), dir.join("target.spm")).unwrap();
     let translator = Translator::with_tokenizer(&dir, LangTokenTokenizer { spm }, &config).unwrap();
     println!("M|{label}|load time {} ms", t.elapsed().as_millis());
@@ -147,7 +205,13 @@ fn bible(label: &str, var: &str, pairs: &[(&str, &str)]) {
             "ja" => "jpn",
             other => other,
         };
-        translator.translate_batch(&[format!(">>{code}<< {text}")], &options(), None).unwrap().remove(0).0.trim().to_string()
+        translator
+            .translate_batch(&[format!(">>{code}<< {text}")], &options(), None)
+            .unwrap()
+            .remove(0)
+            .0
+            .trim()
+            .to_string()
     };
     // One sentence first: if this is garbage, stop before the full set.
     let probe = translate("Good morning! How did you sleep last night?", pairs[0].1);
@@ -162,11 +226,19 @@ fn bible(label: &str, var: &str, pairs: &[(&str, &str)]) {
 #[test]
 #[ignore = "needs converted opus-mt-tc-bible-big model (DAWN_BIBLE_DIR)"]
 fn opus_mt_tc_bible_big_mul() {
-    bible("opus-mt-tc-bible-big-mul", "DAWN_BIBLE_DIR", &[("en-ur", "ur"), ("en-ja", "ja")]);
+    bible(
+        "opus-mt-tc-bible-big-mul",
+        "DAWN_BIBLE_DIR",
+        &[("en-ur", "ur"), ("en-ja", "ja")],
+    );
 }
 
 #[test]
 #[ignore = "needs converted opus-mt-tc-bible-big-inc model (DAWN_BIBLE_INC_DIR)"]
 fn opus_mt_tc_bible_big_inc() {
-    bible("opus-mt-tc-bible-big-inc", "DAWN_BIBLE_INC_DIR", &[("en-ur", "ur")]);
+    bible(
+        "opus-mt-tc-bible-big-inc",
+        "DAWN_BIBLE_INC_DIR",
+        &[("en-ur", "ur")],
+    );
 }

@@ -16,7 +16,10 @@ use crate::{DocError, Loaded, Writer};
 enum Piece {
     Keep(String),
     /// A unit; `tokens` are what is put back after translation.
-    Translate { index: usize, tokens: Tokens },
+    Translate {
+        index: usize,
+        tokens: Tokens,
+    },
 }
 
 struct MarkdownWriter {
@@ -31,7 +34,18 @@ pub(crate) fn load(path: &Path) -> Result<Loaded, DocError> {
     let lines = split_lines(&text);
     let mut units: Vec<String> = Vec::new();
     let pieces = parse(&lines.lines, &mut units);
-    Ok(Loaded { units, layout: None, restorers: Vec::new(), parts: None, skipped: Vec::new(), writer: Box::new(MarkdownWriter { lines, pieces, encoding }) })
+    Ok(Loaded {
+        units,
+        layout: None,
+        restorers: Vec::new(),
+        parts: None,
+        skipped: Vec::new(),
+        writer: Box::new(MarkdownWriter {
+            lines,
+            pieces,
+            encoding,
+        }),
+    })
 }
 
 fn is_fence(trimmed: &str) -> Option<(char, usize)> {
@@ -42,11 +56,16 @@ fn is_fence(trimmed: &str) -> Option<(char, usize)> {
 
 fn is_table_separator(line: &str) -> bool {
     let t = line.trim();
-    t.contains('-') && t.contains('|') && t.chars().all(|c| matches!(c, '|' | '-' | ':' | ' ' | '\t'))
+    t.contains('-')
+        && t.contains('|')
+        && t.chars().all(|c| matches!(c, '|' | '-' | ':' | ' ' | '\t'))
 }
 
 fn is_reference_definition(trimmed: &str) -> bool {
-    trimmed.starts_with('[') && trimmed.find("]:").is_some_and(|i| trimmed[..i].chars().filter(|c| *c == '[').count() == 1)
+    trimmed.starts_with('[')
+        && trimmed
+            .find("]:")
+            .is_some_and(|i| trimmed[..i].chars().filter(|c| *c == '[').count() == 1)
 }
 
 /// The markup at the start of a line (indent, quote marks, list marker, task box, heading hashes).
@@ -64,13 +83,21 @@ fn leading_markup(line: &str) -> usize {
         }
         let rest = &line[i..];
         // bullet
-        if rest.len() > 1 && matches!(rest.as_bytes()[0], b'-' | b'*' | b'+') && rest.as_bytes()[1] == b' ' {
+        if rest.len() > 1
+            && matches!(rest.as_bytes()[0], b'-' | b'*' | b'+')
+            && rest.as_bytes()[1] == b' '
+        {
             i += 2;
             continue;
         }
         // numbered
         let digits = rest.bytes().take_while(u8::is_ascii_digit).count();
-        if digits > 0 && digits < 10 && rest.len() > digits + 1 && matches!(rest.as_bytes()[digits], b'.' | b')') && rest.as_bytes()[digits + 1] == b' ' {
+        if digits > 0
+            && digits < 10
+            && rest.len() > digits + 1
+            && matches!(rest.as_bytes()[digits], b'.' | b')')
+            && rest.as_bytes()[digits + 1] == b' '
+        {
             i += digits + 2;
             continue;
         }
@@ -108,7 +135,8 @@ fn protect_inline(content: &str, counter: &mut usize) -> (String, Tokens) {
                 let fence: String = "`".repeat(n);
                 let rest: String = chars[i + n..].iter().collect();
                 if let Some(end) = rest.find(&fence) {
-                    let span: String = chars[i..i + n].iter().collect::<String>() + &rest[..end + n];
+                    let span: String =
+                        chars[i..i + n].iter().collect::<String>() + &rest[..end + n];
                     let len = span.chars().count();
                     out.push_str(&push_token(counter, &mut tokens, &span));
                     i += len;
@@ -149,7 +177,11 @@ fn protect_inline(content: &str, counter: &mut usize) -> (String, Tokens) {
             '<' => {
                 if let Some(end) = chars[i..].iter().position(|x| *x == '>') {
                     let span: String = chars[i..=i + end].iter().collect();
-                    let looks_like_tag = span.len() > 2 && !span.contains(' ') || span.starts_with("</") || span.starts_with("<a ") || span.starts_with("<img ") || span.starts_with("<span ");
+                    let looks_like_tag = span.len() > 2 && !span.contains(' ')
+                        || span.starts_with("</")
+                        || span.starts_with("<a ")
+                        || span.starts_with("<img ")
+                        || span.starts_with("<span ");
                     if looks_like_tag && !span[1..span.len() - 1].contains('<') {
                         out.push_str(&push_token(counter, &mut tokens, &span));
                         i += end + 1;
@@ -189,14 +221,25 @@ fn parse(lines: &[String], units: &mut Vec<String>) -> Vec<Vec<Piece>> {
     let mut pieces = Vec::with_capacity(lines.len());
     let mut counter = 0usize;
     let mut fence: Option<(char, usize)> = None;
-    let mut in_front_matter = lines.first().is_some_and(|l| l.trim_end() == "---") && lines.iter().skip(1).any(|l| l.trim_end() == "---" || l.trim_end() == "...");
+    let mut in_front_matter = lines.first().is_some_and(|l| l.trim_end() == "---")
+        && lines
+            .iter()
+            .skip(1)
+            .any(|l| l.trim_end() == "---" || l.trim_end() == "...");
     let mut in_comment = false;
     let mut in_list = false;
     let mut previous_blank = true;
 
     let translate = |content: &str, units: &mut Vec<String>, counter: &mut usize| -> Vec<Piece> {
         let leading: String = content.chars().take_while(|c| c.is_whitespace()).collect();
-        let trailing: String = content.chars().rev().take_while(|c| c.is_whitespace()).collect::<Vec<_>>().into_iter().rev().collect();
+        let trailing: String = content
+            .chars()
+            .rev()
+            .take_while(|c| c.is_whitespace())
+            .collect::<Vec<_>>()
+            .into_iter()
+            .rev()
+            .collect();
         let core = content.trim();
         let (protected, tokens) = protect_inline(core, counter);
         if !is_translatable(&restore_for_check(&protected)) {
@@ -256,10 +299,18 @@ fn parse(lines: &[String], units: &mut Vec<String>) -> Vec<Vec<Piece>> {
             pieces.push(keep(line));
             continue;
         }
-        let is_list_line = leading_markup(line) > 0 && (trimmed.starts_with(['-', '*', '+']) || trimmed.starts_with(|c: char| c.is_ascii_digit()));
-        let indented_code = (line.starts_with("    ") || line.starts_with('\t')) && previous_blank && !in_list;
-        let html_block = trimmed.starts_with('<') && trimmed.ends_with('>') && !trimmed.starts_with("<http");
-        if indented_code || html_block || is_reference_definition(trimmed) || is_table_separator(line) {
+        let is_list_line = leading_markup(line) > 0
+            && (trimmed.starts_with(['-', '*', '+'])
+                || trimmed.starts_with(|c: char| c.is_ascii_digit()));
+        let indented_code =
+            (line.starts_with("    ") || line.starts_with('\t')) && previous_blank && !in_list;
+        let html_block =
+            trimmed.starts_with('<') && trimmed.ends_with('>') && !trimmed.starts_with("<http");
+        if indented_code
+            || html_block
+            || is_reference_definition(trimmed)
+            || is_table_separator(line)
+        {
             previous_blank = false;
             pieces.push(keep(line));
             continue;
@@ -358,27 +409,38 @@ mod tests {
         assert!(out.contains("# [de]Install guide"), "{out}");
         assert!(out.contains("`npm install --save`"));
         assert!(out.contains("https://example.org/docs"));
-        assert!(out.contains("```bash\necho hello world\n```"), "fenced code is copied");
+        assert!(
+            out.contains("```bash\necho hello world\n```"),
+            "fenced code is copied"
+        );
         assert!(out.contains("~~~\nplain code fence\n~~~"));
         assert!(out.contains("[de]The end."));
     }
 
     #[test]
     fn list_markers_quotes_and_task_boxes_stay_and_the_text_is_translated() {
-        let out = run("- first item\n  - nested item\n1. numbered\n> quoted words\n- [x] done task\n");
+        let out =
+            run("- first item\n  - nested item\n1. numbered\n> quoted words\n- [x] done task\n");
         assert_eq!(out, "- [de]first item\n  - [de]nested item\n1. [de]numbered\n> [de]quoted words\n- [x] [de]done task\n");
     }
 
     #[test]
     fn links_keep_their_target_and_images_their_path() {
-        let out = run("Read the [user guide](docs/guide.md) and look at ![a picture](img/pic.png).\n");
-        assert!(out.contains("](docs/guide.md)") && out.contains("](img/pic.png)"), "{out}");
+        let out =
+            run("Read the [user guide](docs/guide.md) and look at ![a picture](img/pic.png).\n");
+        assert!(
+            out.contains("](docs/guide.md)") && out.contains("](img/pic.png)"),
+            "{out}"
+        );
     }
 
     #[test]
     fn table_cells_are_translated_and_the_separator_row_is_kept() {
         let out = run("| Name | Value |\n|------|-------|\n| apple | 12 |\n");
-        assert_eq!(out, "| [de]Name | [de]Value |\n|------|-------|\n| [de]apple | 12 |\n");
+        assert_eq!(
+            out,
+            "| [de]Name | [de]Value |\n|------|-------|\n| [de]apple | 12 |\n"
+        );
     }
 
     #[test]
@@ -406,7 +468,8 @@ mod tests {
 
     #[test]
     fn indented_code_after_a_blank_line_is_kept_but_list_continuations_are_translated() {
-        let out = run("Paragraph words.\n\n    code line stays\n\n- item\n\n  continued item text\n");
+        let out =
+            run("Paragraph words.\n\n    code line stays\n\n- item\n\n  continued item text\n");
         assert!(out.contains("    code line stays"), "{out}");
         assert!(out.contains("  [de]continued item text"), "{out}");
     }

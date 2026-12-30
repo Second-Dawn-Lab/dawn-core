@@ -5,7 +5,10 @@ pub enum ModelError {
     /// The user cancelled. Partial downloads are kept so the next attempt can resume.
     Cancelled,
     /// The downloaded file does not match the catalog checksum; it has been deleted.
-    Checksum { expected: String, actual: String },
+    Checksum {
+        expected: String,
+        actual: String,
+    },
     /// The catalog entry has no real url/checksum yet.
     NotPublished(String),
     /// The archive is not a valid model (missing files, unsafe paths, bad zip).
@@ -38,7 +41,10 @@ impl fmt::Display for ModelError {
         match self {
             Self::Cancelled => write!(f, "download cancelled"),
             Self::Checksum { expected, actual } => {
-                write!(f, "checksum mismatch (expected {expected}, got {actual}); the file was deleted")
+                write!(
+                    f,
+                    "checksum mismatch (expected {expected}, got {actual}); the file was deleted"
+                )
             }
             Self::NotPublished(id) => write!(f, "model {id} has no download location yet"),
             Self::InvalidArchive(why) => write!(f, "invalid model archive: {why}"),

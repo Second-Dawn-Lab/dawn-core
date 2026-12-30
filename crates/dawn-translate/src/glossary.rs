@@ -47,7 +47,10 @@ pub struct Glossary {
 
 impl Default for Glossary {
     fn default() -> Self {
-        Self { enabled: true, entries: Vec::new() }
+        Self {
+            enabled: true,
+            entries: Vec::new(),
+        }
     }
 }
 
@@ -57,7 +60,10 @@ impl Glossary {
         if !self.enabled {
             return Vec::new();
         }
-        self.entries.iter().filter(|e| e.enabled && e.from == from && e.to == to && !e.source.trim().is_empty()).collect()
+        self.entries
+            .iter()
+            .filter(|e| e.enabled && e.from == from && e.to == to && !e.source.trim().is_empty())
+            .collect()
     }
 
     /// Give new entries (id 0) the next free id.
@@ -75,7 +81,15 @@ impl Glossary {
     pub fn to_csv(&self) -> String {
         let mut out = String::from("source,target,from,to,match_case,whole_word,enabled\n");
         for e in &self.entries {
-            let cols = [csv_quote(&e.source), csv_quote(&e.target), csv_quote(&e.from), csv_quote(&e.to), e.match_case.to_string(), e.whole_word.to_string(), e.enabled.to_string()];
+            let cols = [
+                csv_quote(&e.source),
+                csv_quote(&e.target),
+                csv_quote(&e.from),
+                csv_quote(&e.to),
+                e.match_case.to_string(),
+                e.whole_word.to_string(),
+                e.enabled.to_string(),
+            ];
             out.push_str(&cols.join(","));
             out.push('\n');
         }
@@ -85,7 +99,10 @@ impl Glossary {
     /// Read entries from CSV. The header is optional; columns are source, target, from, to and then
     /// the optional flags (`true/false`, `1/0`, `yes/no`). Rows without a source or target are skipped.
     /// `default_pair` fills `from`/`to` when the file has only two columns.
-    pub fn parse_csv(text: &str, default_pair: Option<(&str, &str)>) -> (Vec<GlossaryEntry>, usize) {
+    pub fn parse_csv(
+        text: &str,
+        default_pair: Option<(&str, &str)>,
+    ) -> (Vec<GlossaryEntry>, usize) {
         let rows = parse_csv_rows(text.trim_start_matches('\u{feff}'));
         let mut entries = Vec::new();
         let mut skipped = 0;
@@ -93,7 +110,11 @@ impl Glossary {
             if row.iter().all(|c| c.trim().is_empty()) {
                 continue;
             }
-            if n == 0 && row.first().is_some_and(|c| c.trim().eq_ignore_ascii_case("source")) {
+            if n == 0
+                && row
+                    .first()
+                    .is_some_and(|c| c.trim().eq_ignore_ascii_case("source"))
+            {
                 continue;
             }
             let get = |i: usize| row.get(i).map(|c| c.trim()).filter(|c| !c.is_empty());
@@ -112,7 +133,14 @@ impl Glossary {
                 skipped += 1;
                 continue;
             };
-            let flag = |i: usize, default: bool| get(i).map_or(default, |v| matches!(v.to_ascii_lowercase().as_str(), "true" | "1" | "yes" | "y" | "x"));
+            let flag = |i: usize, default: bool| {
+                get(i).map_or(default, |v| {
+                    matches!(
+                        v.to_ascii_lowercase().as_str(),
+                        "true" | "1" | "yes" | "y" | "x"
+                    )
+                })
+            };
             entries.push(GlossaryEntry {
                 id: 0,
                 from,
@@ -140,7 +168,11 @@ fn csv_quote(field: &str) -> String {
 /// locales saves CSV that way).
 fn parse_csv_rows(text: &str) -> Vec<Vec<String>> {
     let first_line = text.lines().next().unwrap_or("");
-    let delimiter = if !first_line.contains(',') && first_line.contains(';') { ';' } else { ',' };
+    let delimiter = if !first_line.contains(',') && first_line.contains(';') {
+        ';'
+    } else {
+        ','
+    };
     let mut rows = Vec::new();
     let mut row = Vec::new();
     let mut field = String::new();
@@ -196,13 +228,20 @@ pub struct Protected {
 
 impl Protected {
     pub fn unchanged(text: &str) -> Self {
-        Self { text: text.to_string(), inline: text.to_string(), terms: Vec::new(), sources: Vec::new() }
+        Self {
+            text: text.to_string(),
+            inline: text.to_string(),
+            terms: Vec::new(),
+            sources: Vec::new(),
+        }
     }
 
     /// Do all target terms appear in `output` (ignoring case)? Used to accept the inline form.
     pub fn all_terms_in(&self, output: &str) -> bool {
         let lower = output.to_lowercase();
-        self.terms.iter().all(|(_, target)| lower.contains(&target.to_lowercase()))
+        self.terms
+            .iter()
+            .all(|(_, target)| lower.contains(&target.to_lowercase()))
     }
 }
 
@@ -232,7 +271,10 @@ fn is_word_char(c: char) -> bool {
 
 /// Non-overlapping matches of `entries` in `chars`, leftmost first, longest first on ties.
 fn find_matches(chars: &[char], entries: &[&GlossaryEntry]) -> Vec<Match> {
-    let terms: Vec<Vec<char>> = entries.iter().map(|e| e.source.trim().chars().collect()).collect();
+    let terms: Vec<Vec<char>> = entries
+        .iter()
+        .map(|e| e.source.trim().chars().collect())
+        .collect();
     let mut found = Vec::new();
     let mut i = 0;
     while i < chars.len() {
@@ -243,12 +285,18 @@ fn find_matches(chars: &[char], entries: &[&GlossaryEntry]) -> Vec<Match> {
                 continue;
             }
             let e = entries[k];
-            if !term.iter().zip(&chars[i..i + len]).all(|(a, b)| chars_equal(*a, *b, e.match_case)) {
+            if !term
+                .iter()
+                .zip(&chars[i..i + len])
+                .all(|(a, b)| chars_equal(*a, *b, e.match_case))
+            {
                 continue;
             }
             if e.whole_word {
                 let before_ok = i == 0 || !is_word_char(chars[i - 1]) || !is_word_char(chars[i]);
-                let after_ok = i + len == chars.len() || !is_word_char(chars[i + len]) || !is_word_char(chars[i + len - 1]);
+                let after_ok = i + len == chars.len()
+                    || !is_word_char(chars[i + len])
+                    || !is_word_char(chars[i + len - 1]);
                 if !before_ok || !after_ok {
                     continue;
                 }
@@ -259,7 +307,11 @@ fn find_matches(chars: &[char], entries: &[&GlossaryEntry]) -> Vec<Match> {
         }
         match best {
             Some((entry, len)) => {
-                found.push(Match { start: i, end: i + len, entry });
+                found.push(Match {
+                    start: i,
+                    end: i + len,
+                    entry,
+                });
                 i += len;
             }
             None => i += 1,
@@ -294,19 +346,27 @@ pub fn find_forms(sentence: &str, entries: &[&GlossaryEntry]) -> Vec<TermForm> {
             for (k, e) in entries.iter().enumerate() {
                 let term: Vec<char> = e.source.trim().chars().collect();
                 let len = term.len();
-                if len == 0 || i + len > chars.len() || !term.iter().zip(&chars[i..i + len]).all(|(a, b)| chars_equal(*a, *b, e.match_case)) {
+                if len == 0
+                    || i + len > chars.len()
+                    || !term
+                        .iter()
+                        .zip(&chars[i..i + len])
+                        .all(|(a, b)| chars_equal(*a, *b, e.match_case))
+                {
                     continue;
                 }
                 let mut end = i + len;
                 if e.whole_word {
                     if term[len - 1].is_alphabetic() {
                         let mut extra = 0;
-                        while end < chars.len() && chars[end].is_alphabetic() && extra < MAX_ENDING {
+                        while end < chars.len() && chars[end].is_alphabetic() && extra < MAX_ENDING
+                        {
                             end += 1;
                             extra += 1;
                         }
                     }
-                    if end < chars.len() && is_word_char(chars[end]) && is_word_char(chars[end - 1]) {
+                    if end < chars.len() && is_word_char(chars[end]) && is_word_char(chars[end - 1])
+                    {
                         continue; // part of a longer word
                     }
                 }
@@ -317,7 +377,11 @@ pub fn find_forms(sentence: &str, entries: &[&GlossaryEntry]) -> Vec<TermForm> {
         }
         match best {
             Some((k, _, end)) => {
-                let form = TermForm { term: entries[k].source.trim().to_string(), found: chars[i..end].iter().collect(), target: entries[k].target.clone() };
+                let form = TermForm {
+                    term: entries[k].source.trim().to_string(),
+                    found: chars[i..end].iter().collect(),
+                    target: entries[k].target.clone(),
+                };
                 if !found.contains(&form) {
                     found.push(form);
                 }
@@ -376,7 +440,12 @@ pub fn protect(sentence: &str, entries: &[&GlossaryEntry]) -> Protected {
     }
     text.extend(&chars[cursor..]);
     inline.extend(&chars[cursor..]);
-    Protected { text, inline, terms, sources }
+    Protected {
+        text,
+        inline,
+        terms,
+        sources,
+    }
 }
 
 /// The byte range of the first case-insensitive occurrence of `needle` in `hay`.
@@ -395,7 +464,9 @@ fn find_ignoring_case(hay: &str, needle: &str) -> Option<(usize, usize)> {
                 continue 'start;
             }
         }
-        let end = hay_chars.get(i + needle.len()).map_or(hay.len(), |(b, _)| *b);
+        let end = hay_chars
+            .get(i + needle.len())
+            .map_or(hay.len(), |(b, _)| *b);
         return Some((hay_chars[i].0, end));
     }
     None
@@ -434,7 +505,11 @@ pub fn restore(output: &str, protected: &Protected) -> Restored {
             text.replace_range(at..at + token.len(), target);
         }
     }
-    Restored { text, applied, missing }
+    Restored {
+        text,
+        applied,
+        missing,
+    }
 }
 
 #[cfg(test)]
@@ -442,7 +517,16 @@ mod form_tests {
     use super::*;
 
     fn entry(source: &str, target: &str) -> GlossaryEntry {
-        GlossaryEntry { id: 1, from: "en".into(), to: "de".into(), source: source.into(), target: target.into(), match_case: false, whole_word: true, enabled: true }
+        GlossaryEntry {
+            id: 1,
+            from: "en".into(),
+            to: "de".into(),
+            source: source.into(),
+            target: target.into(),
+            match_case: false,
+            whole_word: true,
+            enabled: true,
+        }
     }
 
     #[test]
@@ -466,8 +550,17 @@ mod form_tests {
     fn the_longest_term_wins_and_case_can_matter() {
         let (owl, snowy) = (entry("owl", "Eule"), entry("snowy owl", "Schneeeule"));
         let forms = find_forms("Two snowy owls and an owl.", &[&owl, &snowy]);
-        assert_eq!(forms.iter().map(|f| (f.term.as_str(), f.found.as_str())).collect::<Vec<_>>(), [("snowy owl", "snowy owls"), ("owl", "owl")]);
-        let strict = GlossaryEntry { match_case: true, ..entry("Owl", "Eule") };
+        assert_eq!(
+            forms
+                .iter()
+                .map(|f| (f.term.as_str(), f.found.as_str()))
+                .collect::<Vec<_>>(),
+            [("snowy owl", "snowy owls"), ("owl", "owl")]
+        );
+        let strict = GlossaryEntry {
+            match_case: true,
+            ..entry("Owl", "Eule")
+        };
         assert!(find_forms("an owl", &[&strict]).is_empty());
     }
 
@@ -483,7 +576,16 @@ mod tests {
     use super::*;
 
     fn entry(source: &str, target: &str) -> GlossaryEntry {
-        GlossaryEntry { id: 0, from: "en".into(), to: "de".into(), source: source.into(), target: target.into(), match_case: false, whole_word: true, enabled: true }
+        GlossaryEntry {
+            id: 0,
+            from: "en".into(),
+            to: "de".into(),
+            source: source.into(),
+            target: target.into(),
+            match_case: false,
+            whole_word: true,
+            enabled: true,
+        }
     }
 
     fn protect_with(sentence: &str, entries: &[GlossaryEntry]) -> Protected {
@@ -496,14 +598,29 @@ mod tests {
         let p = protect_with("The owl sleeps.", &[entry("owl", "Eule")]);
         assert_eq!(p.text, format!("The {} sleeps.", placeholder(1)));
         let r = restore(&format!("Die {} schläft.", placeholder(1)), &p);
-        assert_eq!(r, Restored { text: "Die Eule schläft.".into(), applied: 1, missing: 0 });
+        assert_eq!(
+            r,
+            Restored {
+                text: "Die Eule schläft.".into(),
+                applied: 1,
+                missing: 0
+            }
+        );
     }
 
     #[test]
     fn matching_ignores_case_unless_asked() {
         let mut e = entry("Owl", "Eule");
-        assert_ne!(protect_with("An OWL and an owl.", std::slice::from_ref(&e)).text, "An OWL and an owl.");
-        assert_eq!(protect_with("An OWL and an owl.", std::slice::from_ref(&e)).terms.len(), 2);
+        assert_ne!(
+            protect_with("An OWL and an owl.", std::slice::from_ref(&e)).text,
+            "An OWL and an owl."
+        );
+        assert_eq!(
+            protect_with("An OWL and an owl.", std::slice::from_ref(&e))
+                .terms
+                .len(),
+            2
+        );
         e.match_case = true;
         let p = protect_with("An OWL and an owl and an Owl.", &[e]);
         assert_eq!(p.terms.len(), 1);
@@ -513,10 +630,20 @@ mod tests {
     #[test]
     fn whole_word_does_not_match_inside_other_words() {
         let e = entry("cat", "Katze");
-        assert_eq!(protect_with("The category has a cat.", std::slice::from_ref(&e)).terms.len(), 1);
+        assert_eq!(
+            protect_with("The category has a cat.", std::slice::from_ref(&e))
+                .terms
+                .len(),
+            1
+        );
         let mut inner = e;
         inner.whole_word = false;
-        assert_eq!(protect_with("The category has a cat.", &[inner]).terms.len(), 2);
+        assert_eq!(
+            protect_with("The category has a cat.", &[inner])
+                .terms
+                .len(),
+            2
+        );
     }
 
     #[test]
@@ -527,16 +654,33 @@ mod tests {
 
     #[test]
     fn the_longest_overlapping_term_wins() {
-        let p = protect_with("The snowy owl sleeps.", &[entry("owl", "Eule"), entry("snowy owl", "Schneeeule")]);
+        let p = protect_with(
+            "The snowy owl sleeps.",
+            &[entry("owl", "Eule"), entry("snowy owl", "Schneeeule")],
+        );
         assert_eq!(p.terms, vec![(placeholder(1), "Schneeeule".to_string())]);
         assert_eq!(p.text, format!("The {} sleeps.", placeholder(1)));
     }
 
     #[test]
     fn several_terms_are_numbered_in_sentence_order() {
-        let p = protect_with("The owl met a fox and another owl.", &[entry("owl", "Eule"), entry("fox", "Fuchs")]);
-        assert_eq!(p.terms.iter().map(|t| t.1.as_str()).collect::<Vec<_>>(), ["Eule", "Fuchs", "Eule"]);
-        let r = restore(&format!("Die {} traf einen {} und eine andere {}.", placeholder(1), placeholder(2), placeholder(3)), &p);
+        let p = protect_with(
+            "The owl met a fox and another owl.",
+            &[entry("owl", "Eule"), entry("fox", "Fuchs")],
+        );
+        assert_eq!(
+            p.terms.iter().map(|t| t.1.as_str()).collect::<Vec<_>>(),
+            ["Eule", "Fuchs", "Eule"]
+        );
+        let r = restore(
+            &format!(
+                "Die {} traf einen {} und eine andere {}.",
+                placeholder(1),
+                placeholder(2),
+                placeholder(3)
+            ),
+            &p,
+        );
         assert_eq!(r.text, "Die Eule traf einen Fuchs und eine andere Eule.");
         assert_eq!(r.applied, 3);
     }
@@ -549,8 +693,16 @@ mod tests {
         assert_eq!(sig("The cat sleeps.", &[&owl]), 0, "no term, no effect");
         let a = sig("The owl sleeps.", &[&owl]);
         assert_ne!(a, 0);
-        assert_eq!(a, sig("The owl sleeps.", &[&owl, &fox]), "an unrelated term does not change it");
-        assert_ne!(a, sig("The owl sleeps.", &[&entry("owl", "Kauz")]), "another target does");
+        assert_eq!(
+            a,
+            sig("The owl sleeps.", &[&owl, &fox]),
+            "an unrelated term does not change it"
+        );
+        assert_ne!(
+            a,
+            sig("The owl sleeps.", &[&entry("owl", "Kauz")]),
+            "another target does"
+        );
         assert_ne!(a, sig("The owl sleeps.", &[]), "removing the term does");
         let mut cased = owl.clone();
         cased.match_case = true;
@@ -559,22 +711,37 @@ mod tests {
 
     #[test]
     fn a_term_the_model_capitalized_is_written_as_in_the_glossary() {
-        let p = protect_with("I'm astonished and the owl too.", &[entry("astonished", "xsdcv"), entry("owl", "Eule")]);
-        assert_eq!(exact_terms("Ich bin Xsdcv und die eule auch.", &p), "Ich bin xsdcv und die Eule auch.");
+        let p = protect_with(
+            "I'm astonished and the owl too.",
+            &[entry("astonished", "xsdcv"), entry("owl", "Eule")],
+        );
+        assert_eq!(
+            exact_terms("Ich bin Xsdcv und die eule auch.", &p),
+            "Ich bin xsdcv und die Eule auch."
+        );
         assert_eq!(exact_terms("Nichts zu tun.", &p), "Nichts zu tun.");
     }
 
     #[test]
     fn the_matched_source_text_is_kept_for_the_tooltip() {
-        let p = protect_with("An Owl and a fox.", &[entry("owl", "Eule"), entry("fox", "Fuchs")]);
+        let p = protect_with(
+            "An Owl and a fox.",
+            &[entry("owl", "Eule"), entry("fox", "Fuchs")],
+        );
         assert_eq!(p.sources, vec!["Owl".to_string(), "fox".to_string()]);
     }
 
     #[test]
     fn the_inline_form_has_the_target_terms_written_in() {
-        let p = protect_with("The owl met a fox.", &[entry("owl", "Eule"), entry("fox", "Fuchs")]);
+        let p = protect_with(
+            "The owl met a fox.",
+            &[entry("owl", "Eule"), entry("fox", "Fuchs")],
+        );
         assert_eq!(p.inline, "The Eule met a Fuchs.");
-        assert!(p.all_terms_in("Die eule traf einen Fuchs."), "case is ignored");
+        assert!(
+            p.all_terms_in("Die eule traf einen Fuchs."),
+            "case is ignored"
+        );
         assert!(!p.all_terms_in("Die Eule traf einen Hund."));
         assert!(Protected::unchanged("x").all_terms_in("anything"));
     }
@@ -583,7 +750,10 @@ mod tests {
     fn a_placeholder_the_model_lost_is_counted_as_missing() {
         let p = protect_with("The owl sleeps.", &[entry("owl", "Eule")]);
         let r = restore("Die Eulen schlafen.", &p);
-        assert_eq!((r.text.as_str(), r.applied, r.missing), ("Die Eulen schlafen.", 0, 1));
+        assert_eq!(
+            (r.text.as_str(), r.applied, r.missing),
+            ("Die Eulen schlafen.", 0, 1)
+        );
     }
 
     #[test]
@@ -594,7 +764,14 @@ mod tests {
 
     #[test]
     fn multi_word_and_non_latin_terms_work() {
-        let p = protect_with("Ich lese das schwarze Brett.", &[GlossaryEntry { from: "de".into(), to: "en".into(), ..entry("schwarze Brett", "bulletin board") }]);
+        let p = protect_with(
+            "Ich lese das schwarze Brett.",
+            &[GlossaryEntry {
+                from: "de".into(),
+                to: "en".into(),
+                ..entry("schwarze Brett", "bulletin board")
+            }],
+        );
         assert_eq!(p.terms.len(), 1);
         let urdu = protect_with("یہ ایک اُلو ہے", &[entry("اُلو", "Eule")]);
         assert_eq!(urdu.terms.len(), 1);
@@ -603,7 +780,17 @@ mod tests {
     #[test]
     fn only_enabled_entries_of_the_pair_apply_and_the_global_switch_wins() {
         let mut g = Glossary::default();
-        g.entries = vec![entry("owl", "Eule"), GlossaryEntry { enabled: false, ..entry("fox", "Fuchs") }, GlossaryEntry { to: "fr".into(), ..entry("owl", "hibou") }];
+        g.entries = vec![
+            entry("owl", "Eule"),
+            GlossaryEntry {
+                enabled: false,
+                ..entry("fox", "Fuchs")
+            },
+            GlossaryEntry {
+                to: "fr".into(),
+                ..entry("owl", "hibou")
+            },
+        ];
         assert_eq!(g.for_pair("en", "de").len(), 1);
         assert_eq!(g.for_pair("en", "fr").len(), 1);
         g.enabled = false;
@@ -614,8 +801,15 @@ mod tests {
     fn csv_round_trips_with_quotes_commas_and_flags() {
         let mut g = Glossary::default();
         g.entries = vec![
-            GlossaryEntry { match_case: true, ..entry("owl, snowy", "Schnee\"eule\"") },
-            GlossaryEntry { whole_word: false, enabled: false, ..entry("fox", "Fuchs") },
+            GlossaryEntry {
+                match_case: true,
+                ..entry("owl, snowy", "Schnee\"eule\"")
+            },
+            GlossaryEntry {
+                whole_word: false,
+                enabled: false,
+                ..entry("fox", "Fuchs")
+            },
         ];
         let csv = g.to_csv();
         let (back, skipped) = Glossary::parse_csv(&csv, None);
@@ -625,10 +819,21 @@ mod tests {
 
     #[test]
     fn csv_without_a_header_or_pair_columns_uses_the_default_pair() {
-        let (entries, skipped) = Glossary::parse_csv("\u{feff}owl,Eule\r\n\r\nfox,Fuchs\r\nbroken\r\n", Some(("en", "de")));
+        let (entries, skipped) = Glossary::parse_csv(
+            "\u{feff}owl,Eule\r\n\r\nfox,Fuchs\r\nbroken\r\n",
+            Some(("en", "de")),
+        );
         assert_eq!(entries.len(), 2);
         assert_eq!(skipped, 1);
-        assert_eq!((entries[0].from.as_str(), entries[0].to.as_str(), entries[0].whole_word, entries[0].enabled), ("en", "de", true, true));
+        assert_eq!(
+            (
+                entries[0].from.as_str(),
+                entries[0].to.as_str(),
+                entries[0].whole_word,
+                entries[0].enabled
+            ),
+            ("en", "de", true, true)
+        );
         let (none, skipped) = Glossary::parse_csv("owl,Eule\n", None);
         assert!(none.is_empty());
         assert_eq!(skipped, 1);
@@ -636,15 +841,29 @@ mod tests {
 
     #[test]
     fn semicolon_separated_csv_from_excel_is_read() {
-        let (entries, _) = Glossary::parse_csv("source;target\nowl;Eule, die\n", Some(("en", "de")));
-        assert_eq!((entries[0].source.as_str(), entries[0].target.as_str()), ("owl", "Eule, die"));
+        let (entries, _) =
+            Glossary::parse_csv("source;target\nowl;Eule, die\n", Some(("en", "de")));
+        assert_eq!(
+            (entries[0].source.as_str(), entries[0].target.as_str()),
+            ("owl", "Eule, die")
+        );
     }
 
     #[test]
     fn ids_are_assigned_once() {
         let mut g = Glossary::default();
-        g.entries = vec![GlossaryEntry { id: 5, ..entry("a", "b") }, entry("c", "d"), entry("e", "f")];
+        g.entries = vec![
+            GlossaryEntry {
+                id: 5,
+                ..entry("a", "b")
+            },
+            entry("c", "d"),
+            entry("e", "f"),
+        ];
         g.assign_ids();
-        assert_eq!(g.entries.iter().map(|e| e.id).collect::<Vec<_>>(), [5, 6, 7]);
+        assert_eq!(
+            g.entries.iter().map(|e| e.id).collect::<Vec<_>>(),
+            [5, 6, 7]
+        );
     }
 }

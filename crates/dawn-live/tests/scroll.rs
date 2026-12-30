@@ -28,7 +28,11 @@ fn picture(text: &str) -> Vec<u8> {
     for y in 0..HEIGHT {
         for x in 0..WIDTH {
             let block = (y / 20) * 12 + x / 40;
-            let level: u8 = if !text.is_empty() && (hash >> (block % 64)) & 1 == 1 { 230 } else { 30 };
+            let level: u8 = if !text.is_empty() && (hash >> (block % 64)) & 1 == 1 {
+                230
+            } else {
+                30
+            };
             let i = ((y * WIDTH + x) * 4) as usize;
             pixels[i..i + 4].copy_from_slice(&[level, level, level, 255]);
         }
@@ -45,22 +49,48 @@ struct Dialog {
 }
 
 const fn says(speaker: &'static str, text: &'static str) -> Dialog {
-    Dialog { speaker, text, correction: None }
+    Dialog {
+        speaker,
+        text,
+        correction: None,
+    }
 }
 
 /// Dialogs with wrapped sentences, two speakers taking turns (one twice in a row), short answers that repeat, and a late
 /// correction.
 fn meeting() -> Vec<Dialog> {
     vec![
-        says("Mara Winter", "Good morning, today we plan the spring fair for the library."),
-        says("Tobias Brenner", "I have booked the large room on the ground floor already."),
+        says(
+            "Mara Winter",
+            "Good morning, today we plan the spring fair for the library.",
+        ),
+        says(
+            "Tobias Brenner",
+            "I have booked the large room on the ground floor already.",
+        ),
         says("Mara Winter", "Yes."),
-        Dialog { speaker: "Tobias Brenner", text: "The bakery on the corner will bring fresh bread and two cakes.", correction: Some(("cakes", "pies")) },
-        says("Tobias Brenner", "We still need volunteers for the book stall in the afternoon."),
+        Dialog {
+            speaker: "Tobias Brenner",
+            text: "The bakery on the corner will bring fresh bread and two cakes.",
+            correction: Some(("cakes", "pies")),
+        },
+        says(
+            "Tobias Brenner",
+            "We still need volunteers for the book stall in the afternoon.",
+        ),
         says("Mara Winter", "Yes."),
-        says("Mara Winter", "I will ask the school whether the choir can sing at three."),
-        says("Tobias Brenner", "Then I print the posters on Friday and hang them up on Monday."),
-        says("Mara Winter", "Thank you, that was everything for this week."),
+        says(
+            "Mara Winter",
+            "I will ask the school whether the choir can sing at three.",
+        ),
+        says(
+            "Tobias Brenner",
+            "Then I print the posters on Friday and hang them up on Monday.",
+        ),
+        says(
+            "Mara Winter",
+            "Thank you, that was everything for this week.",
+        ),
     ]
 }
 
@@ -77,7 +107,10 @@ fn wording(d: &Dialog, corrected: bool) -> Vec<String> {
 /// An OCR slip: one letter of a long word is misread.
 fn slip(line: &str) -> String {
     let mut words: Vec<String> = line.split(' ').map(str::to_string).collect();
-    if let Some(word) = words.iter_mut().find(|w| w.chars().count() >= 8 && w.contains('e')) {
+    if let Some(word) = words
+        .iter_mut()
+        .find(|w| w.chars().count() >= 8 && w.contains('e'))
+    {
         *word = word.replacen('e', "c", 1);
     }
     words.join(" ")
@@ -98,7 +131,10 @@ fn screen(dialogs: &[Dialog], shape: Shape, now: u64) -> String {
     for (i, d) in dialogs.iter().enumerate() {
         let count = wording(d, false).len();
         if now >= begins {
-            shown.push((i, (((now - begins) / WORD_EVERY_MS) as usize + 1).min(count)));
+            shown.push((
+                i,
+                (((now - begins) / WORD_EVERY_MS) as usize + 1).min(count),
+            ));
         }
         begins += count as u64 * WORD_EVERY_MS + BETWEEN_MS;
     }
@@ -118,7 +154,11 @@ fn screen(dialogs: &[Dialog], shape: Shape, now: u64) -> String {
         if cut {
             lines.remove(0);
         } else if shape == Shape::Meeting {
-            let initials: String = d.speaker.split(' ').filter_map(|w| w.chars().next()).collect();
+            let initials: String = d
+                .speaker
+                .split(' ')
+                .filter_map(|w| w.chars().next())
+                .collect();
             lines.insert(0, d.speaker.to_string());
             lines.insert(0, initials);
         }
@@ -144,19 +184,39 @@ struct Played {
 
 fn play(dialogs: &[Dialog], shape: Shape, every_ms: u64) -> Played {
     let mut pipeline = Pipeline::new();
-    pipeline.set_meeting_mode(if shape == Shape::Meeting { MeetingMode::Auto } else { MeetingMode::Off });
-    let total: u64 = dialogs.iter().map(|d| wording(d, false).len() as u64 * WORD_EVERY_MS + BETWEEN_MS).sum::<u64>() + 9000;
-    let mut played = Played { shown: Vec::new(), wordings: Vec::new() };
+    pipeline.set_meeting_mode(if shape == Shape::Meeting {
+        MeetingMode::Auto
+    } else {
+        MeetingMode::Off
+    });
+    let total: u64 = dialogs
+        .iter()
+        .map(|d| wording(d, false).len() as u64 * WORD_EVERY_MS + BETWEEN_MS)
+        .sum::<u64>()
+        + 9000;
+    let mut played = Played {
+        shown: Vec::new(),
+        wordings: Vec::new(),
+    };
     let mut now = 0;
     while now < total {
         let text = screen(dialogs, shape, now);
-        let step = pipeline.step(now, &picture(&text), WIDTH, HEIGHT, &mut || Some(text.clone()));
-        for CaptionUpdate { id, speaker, text, .. } in step.updates {
-            let at = played.shown.iter().position(|(known, ..)| *known == id).unwrap_or_else(|| {
-                played.shown.push((id, speaker.clone(), String::new()));
-                played.wordings.push(Vec::new());
-                played.shown.len() - 1
-            });
+        let step = pipeline.step(now, &picture(&text), WIDTH, HEIGHT, &mut || {
+            Some(text.clone())
+        });
+        for CaptionUpdate {
+            id, speaker, text, ..
+        } in step.updates
+        {
+            let at = played
+                .shown
+                .iter()
+                .position(|(known, ..)| *known == id)
+                .unwrap_or_else(|| {
+                    played.shown.push((id, speaker.clone(), String::new()));
+                    played.wordings.push(Vec::new());
+                    played.shown.len() - 1
+                });
             if played.shown[at].2 != text {
                 played.shown[at].2 = text.clone();
                 played.wordings[at].push(text);
@@ -168,7 +228,10 @@ fn play(dialogs: &[Dialog], shape: Shape, every_ms: u64) -> Played {
 }
 
 fn plain_words(text: &str) -> String {
-    text.chars().filter(|c| c.is_alphanumeric() || *c == ' ').collect::<String>().to_lowercase()
+    text.chars()
+        .filter(|c| c.is_alphanumeric() || *c == ' ')
+        .collect::<String>()
+        .to_lowercase()
 }
 
 fn like(a: &str, b: &str) -> bool {
@@ -182,12 +245,27 @@ fn a_scrolling_meeting_gives_each_dialog_once_in_the_order_spoken() {
         let played = play(&dialogs, Shape::Meeting, every_ms);
         let list: Vec<&str> = played.shown.iter().map(|(_, _, t)| t.as_str()).collect();
         // No duplicates, nothing lost, nothing mixed: one line per dialog, in order, with its speaker and its words.
-        assert_eq!(played.shown.len(), dialogs.len(), "every {every_ms} ms: {list:#?}");
+        assert_eq!(
+            played.shown.len(),
+            dialogs.len(),
+            "every {every_ms} ms: {list:#?}"
+        );
         for ((_, speaker, text), d) in played.shown.iter().zip(&dialogs) {
-            assert_eq!(speaker.as_deref(), Some(d.speaker), "every {every_ms} ms: {list:#?}");
-            assert!(like(text, &wording(d, true).join(" ")), "every {every_ms} ms: {text:?} is not {:?}", d.text);
+            assert_eq!(
+                speaker.as_deref(),
+                Some(d.speaker),
+                "every {every_ms} ms: {list:#?}"
+            );
+            assert!(
+                like(text, &wording(d, true).join(" ")),
+                "every {every_ms} ms: {text:?} is not {:?}",
+                d.text
+            );
         }
-        assert!(played.shown.windows(2).all(|w| w[0].0 < w[1].0), "ids grow in the order spoken");
+        assert!(
+            played.shown.windows(2).all(|w| w[0].0 < w[1].0),
+            "ids grow in the order spoken"
+        );
     }
 }
 
@@ -199,14 +277,29 @@ fn a_dialog_that_moved_up_is_not_translated_again_but_a_late_correction_is_taken
         for (wordings, d) in played.wordings.iter().zip(&dialogs) {
             let whole = wording(d, false).join(" ");
             // Once the whole dialog was read, its words only change for the correction: moving up and OCR slips change nothing.
-            let complete = wordings.iter().position(|t| like(t, &whole)).unwrap_or_else(|| panic!("every {every_ms} ms: {whole:?} never read whole: {wordings:?}"));
-            let after: Vec<&String> = wordings[complete + 1..].iter().filter(|t| plain_words(t).split(' ').count() >= whole.split(' ').count()).collect();
+            let complete = wordings
+                .iter()
+                .position(|t| like(t, &whole))
+                .unwrap_or_else(|| {
+                    panic!("every {every_ms} ms: {whole:?} never read whole: {wordings:?}")
+                });
+            let after: Vec<&String> = wordings[complete + 1..]
+                .iter()
+                .filter(|t| plain_words(t).split(' ').count() >= whole.split(' ').count())
+                .collect();
             let allowed = usize::from(d.correction.is_some());
             // The newest words can be read once more with a slip while the dialog is still the growing one.
-            assert!(after.len() <= allowed + 1, "every {every_ms} ms: {:?} was given again: {wordings:?}", d.text);
+            assert!(
+                after.len() <= allowed + 1,
+                "every {every_ms} ms: {:?} was given again: {wordings:?}",
+                d.text
+            );
             assert!(wordings.windows(2).all(|w| w[0] != w[1]));
             if let Some((_, then)) = d.correction {
-                assert!(wordings.last().unwrap().contains(then), "every {every_ms} ms: the correction arrived in place: {wordings:?}");
+                assert!(
+                    wordings.last().unwrap().contains(then),
+                    "every {every_ms} ms: the correction arrived in place: {wordings:?}"
+                );
             }
         }
     }
@@ -218,10 +311,18 @@ fn scrolling_plain_captions_give_each_sentence_once_and_in_order() {
     for every_ms in SPEEDS {
         let played = play(&dialogs, Shape::Plain, every_ms);
         let list: Vec<&str> = played.shown.iter().map(|(_, _, t)| t.as_str()).collect();
-        assert_eq!(played.shown.len(), dialogs.len(), "every {every_ms} ms: {list:#?}");
+        assert_eq!(
+            played.shown.len(),
+            dialogs.len(),
+            "every {every_ms} ms: {list:#?}"
+        );
         for ((_, speaker, text), d) in played.shown.iter().zip(&dialogs) {
             assert_eq!(*speaker, None);
-            assert!(like(text, &wording(d, true).join(" ")), "every {every_ms} ms: {text:?} is not {:?}", d.text);
+            assert!(
+                like(text, &wording(d, true).join(" ")),
+                "every {every_ms} ms: {text:?} is not {:?}",
+                d.text
+            );
         }
     }
 }

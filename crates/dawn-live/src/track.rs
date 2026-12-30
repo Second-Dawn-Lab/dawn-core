@@ -31,12 +31,19 @@ const WORDS_ACROSS_A_GAP: usize = 4;
 
 /// A word as it is compared: letters and digits in lower case.
 pub(crate) fn key(word: &str) -> String {
-    word.chars().filter(|c| c.is_alphanumeric()).flat_map(char::to_lowercase).collect()
+    word.chars()
+        .filter(|c| c.is_alphanumeric())
+        .flat_map(char::to_lowercase)
+        .collect()
 }
 
 /// The words of a text as they are compared (punctuation alone is no word).
 pub(crate) fn keys<S: AsRef<str>>(words: &[S]) -> Vec<String> {
-    words.iter().map(|w| key(w.as_ref())).filter(|k| !k.is_empty()).collect()
+    words
+        .iter()
+        .map(|w| key(w.as_ref()))
+        .filter(|k| !k.is_empty())
+        .collect()
 }
 
 /// The same word, give or take what OCR gets wrong (longer words only: "in" and "on" differ).
@@ -60,11 +67,18 @@ pub(crate) fn same_word(a: &str, b: &str) -> bool {
 /// The words two texts share, in order (longest common subsequence), as pairs of positions.
 pub(crate) fn common_words(a: &[String], b: &[String]) -> Vec<(usize, usize)> {
     let width = b.len() + 1;
-    let same: Vec<bool> = a.iter().flat_map(|x| b.iter().map(move |y| same_word(x, y))).collect();
+    let same: Vec<bool> = a
+        .iter()
+        .flat_map(|x| b.iter().map(move |y| same_word(x, y)))
+        .collect();
     let mut table = vec![0u32; (a.len() + 1) * width];
     for i in (0..a.len()).rev() {
         for j in (0..b.len()).rev() {
-            table[i * width + j] = if same[i * b.len() + j] { table[(i + 1) * width + j + 1] + 1 } else { table[(i + 1) * width + j].max(table[i * width + j + 1]) };
+            table[i * width + j] = if same[i * b.len() + j] {
+                table[(i + 1) * width + j + 1] + 1
+            } else {
+                table[(i + 1) * width + j].max(table[i * width + j + 1])
+            };
         }
     }
     let (mut i, mut j, mut pairs) = (0, 0, Vec::new());
@@ -89,8 +103,15 @@ fn head_or_tail(short: &[String], long: &[String]) -> bool {
     if n == 0 || n > long.len() {
         return false;
     }
-    let head = short.iter().zip(long).enumerate().all(|(i, (s, l))| same_word(s, l) || (i + 1 == n && l.starts_with(s.as_str())));
-    head || short.iter().zip(&long[long.len() - n..]).all(|(s, l)| same_word(s, l))
+    let head = short
+        .iter()
+        .zip(long)
+        .enumerate()
+        .all(|(i, (s, l))| same_word(s, l) || (i + 1 == n && l.starts_with(s.as_str())));
+    head || short
+        .iter()
+        .zip(&long[long.len() - n..])
+        .all(|(s, l)| same_word(s, l))
 }
 
 /// A caption, as [`align`] sees it.
@@ -116,7 +137,11 @@ fn relation(known: Item, seen: Item) -> Option<(usize, f32)> {
     let short = known.words.len().min(seen.words.len());
     let long = known.words.len().max(seen.words.len());
     // One or two words say little: they must be the beginning or the end of the other text.
-    let (a, b) = if known.words.len() <= seen.words.len() { (known.words, seen.words) } else { (seen.words, known.words) };
+    let (a, b) = if known.words.len() <= seen.words.len() {
+        (known.words, seen.words)
+    } else {
+        (seen.words, known.words)
+    };
     // One text is the other one still growing, or cut off at the top.
     let part = head_or_tail(a, b);
     // One or two words say little: they must be such a part.
@@ -125,20 +150,26 @@ fn relation(known: Item, seen: Item) -> Option<(usize, f32)> {
     }
     let common = common.max(1);
     // The more of both texts agrees, the more the match counts: a caption read again beats one that only shares its pattern.
-    let agreement = if part { 0.8f32.max(common as f32 / long as f32) } else { common as f32 / long as f32 };
+    let agreement = if part {
+        0.8f32.max(common as f32 / long as f32)
+    } else {
+        common as f32 / long as f32
+    };
     Some((common, common.min(12) as f32 * agreement * agreement + 0.5))
 }
 
 /// Close enough to be the same caption rewritten, where the order already says which one it should be.
 fn loosely(known: Item, seen: Item) -> bool {
-    if !same_speaker(known.speaker, seen.speaker) || known.words.is_empty() || seen.words.is_empty() {
+    if !same_speaker(known.speaker, seen.speaker) || known.words.is_empty() || seen.words.is_empty()
+    {
         return false;
     }
     let common = common_words(known.words, seen.words).len();
     let short = known.words.len().min(seen.words.len());
     let first = same_word(&known.words[0], &seen.words[0]);
     // A caption of one or two words was probably read in the middle of its first word.
-    let barely_begun = known.words.len() <= 2 && known.words[0].chars().next() == seen.words[0].chars().next();
+    let barely_begun =
+        known.words.len() <= 2 && known.words[0].chars().next() == seen.words[0].chars().next();
     (common >= 1 && common * 3 >= short) || first || barely_begun
 }
 
@@ -157,7 +188,9 @@ pub(crate) fn align(known: &[Item], seen: &[Item], floor: usize, live: bool) -> 
     let mut best: Vec<Option<(f32, usize, Option<(usize, usize)>)>> = vec![None; n * m];
     for i in 0..m {
         for j in 0..n {
-            let Some((common, score)) = relation(known[j], seen[i]) else { continue };
+            let Some((common, score)) = relation(known[j], seen[i]) else {
+                continue;
+            };
             if j < floor && common < WORDS_ACROSS_A_GAP {
                 continue;
             }
@@ -179,7 +212,9 @@ pub(crate) fn align(known: &[Item], seen: &[Item], floor: usize, live: bool) -> 
     let mut end: Option<(f32, usize, usize)> = None;
     for i in 0..m {
         for j in 0..n {
-            let Some((score, common, _)) = best[i * n + j] else { continue };
+            let Some((score, common, _)) = best[i * n + j] else {
+                continue;
+            };
             // A few words alone do not pull the conversation back to an older caption.
             if j + 1 < n && common < 3 {
                 continue;
@@ -202,7 +237,11 @@ pub(crate) fn align(known: &[Item], seen: &[Item], floor: usize, live: bool) -> 
 /// Captions that did not match by their words but can only be one known caption: between two matches there are as many
 /// unknown ones on screen as known ones not seen, or the one below the last match was the growing one.
 fn pair_rewritten(known: &[Item], seen: &[Item], live: bool, result: &mut [Option<usize>]) {
-    let anchors: Vec<(usize, usize)> = result.iter().enumerate().filter_map(|(i, j)| j.map(|j| (i, j))).collect();
+    let anchors: Vec<(usize, usize)> = result
+        .iter()
+        .enumerate()
+        .filter_map(|(i, j)| j.map(|j| (i, j)))
+        .collect();
     for pair in anchors.windows(2) {
         let ((i0, j0), (i1, j1)) = (pair[0], pair[1]);
         if i1 - i0 == j1 - j0 {
@@ -247,51 +286,112 @@ mod tests {
     fn matched(known: &[&str], seen: &[&str]) -> Vec<Option<usize>> {
         let k: Vec<_> = known.iter().map(|t| words(t)).collect();
         let s: Vec<_> = seen.iter().map(|t| words(t)).collect();
-        let k: Vec<Item> = k.iter().map(|w| Item { speaker: None, words: w }).collect();
-        let s: Vec<Item> = s.iter().map(|w| Item { speaker: None, words: w }).collect();
+        let k: Vec<Item> = k
+            .iter()
+            .map(|w| Item {
+                speaker: None,
+                words: w,
+            })
+            .collect();
+        let s: Vec<Item> = s
+            .iter()
+            .map(|w| Item {
+                speaker: None,
+                words: w,
+            })
+            .collect();
         align(&k, &s, 0, true)
     }
 
     #[test]
     fn captions_that_moved_up_are_the_same_and_the_one_below_is_new() {
-        let known = ["we start with the budget", "then the new hires", "and the office move"];
-        assert_eq!(matched(&known, &["then the new hires", "and the office move", "any questions so far"]), [Some(1), Some(2), None]);
+        let known = [
+            "we start with the budget",
+            "then the new hires",
+            "and the office move",
+        ];
+        assert_eq!(
+            matched(
+                &known,
+                &[
+                    "then the new hires",
+                    "and the office move",
+                    "any questions so far"
+                ]
+            ),
+            [Some(1), Some(2), None]
+        );
     }
 
     #[test]
     fn many_visible_captions_all_keep_their_place() {
-        let known: Vec<String> = (0..12).map(|i| format!("point number {i} of the long agenda item{i}")).collect();
+        let known: Vec<String> = (0..12)
+            .map(|i| format!("point number {i} of the long agenda item{i}"))
+            .collect();
         let known: Vec<&str> = known.iter().map(String::as_str).collect();
-        assert_eq!(matched(&known, &known[3..]), (3..12).map(Some).collect::<Vec<_>>());
+        assert_eq!(
+            matched(&known, &known[3..]),
+            (3..12).map(Some).collect::<Vec<_>>()
+        );
     }
 
     #[test]
     fn equal_short_captions_are_told_apart_by_their_order() {
         let known = ["yes", "we will send the plan on friday", "yes"];
-        assert_eq!(matched(&known, &["yes", "we will send the plan on friday", "yes"]), [Some(0), Some(1), Some(2)]);
-        assert_eq!(matched(&known[..2], &["yes", "we will send the plan on friday", "yes"]), [Some(0), Some(1), None]);
+        assert_eq!(
+            matched(&known, &["yes", "we will send the plan on friday", "yes"]),
+            [Some(0), Some(1), Some(2)]
+        );
+        assert_eq!(
+            matched(
+                &known[..2],
+                &["yes", "we will send the plan on friday", "yes"]
+            ),
+            [Some(0), Some(1), None]
+        );
     }
 
     #[test]
     fn a_new_caption_that_starts_like_the_one_above_is_not_taken_for_it() {
         let known = ["and then we look at the numbers"];
-        assert_eq!(matched(&known, &["and then we look at the numbers", "and then"]), [Some(0), None]);
+        assert_eq!(
+            matched(&known, &["and then we look at the numbers", "and then"]),
+            [Some(0), None]
+        );
     }
 
     #[test]
     fn ocr_slips_a_cut_first_line_and_a_correction_are_the_same_caption() {
         let known = ["we should look at the numbers for the second quarter"];
-        assert_eq!(matched(&known, &["we should look at the nurnbers for the second quarter"]), [Some(0)]);
+        assert_eq!(
+            matched(
+                &known,
+                &["we should look at the nurnbers for the second quarter"]
+            ),
+            [Some(0)]
+        );
         assert_eq!(matched(&known, &["for the second quarter"]), [Some(0)]);
-        assert_eq!(matched(&["the best and fine"], &["the test is fine today"]), [Some(0)]);
+        assert_eq!(
+            matched(&["the best and fine"], &["the test is fine today"]),
+            [Some(0)]
+        );
     }
 
     #[test]
     fn a_changed_word_is_a_correction_and_a_misread_letter_is_not() {
         let said = words("we will bring ten chairs to the large room on the ground floor");
-        assert!(corrected(&said, &words("we will bring two chairs to the large room on the ground floor")));
-        assert!(!corrected(&said, &words("we will bring ten chairs to the large roorn on the ground floor")));
-        assert!(!corrected(&said, &words("we will bring ten chairs tothe large room on the ground floor")));
+        assert!(corrected(
+            &said,
+            &words("we will bring two chairs to the large room on the ground floor")
+        ));
+        assert!(!corrected(
+            &said,
+            &words("we will bring ten chairs to the large roorn on the ground floor")
+        ));
+        assert!(!corrected(
+            &said,
+            &words("we will bring ten chairs tothe large room on the ground floor")
+        ));
     }
 
     #[test]

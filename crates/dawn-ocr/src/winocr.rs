@@ -42,15 +42,24 @@ impl OcrEngine for WindowsOcr {
 
     fn available_languages(&self) -> Vec<String> {
         init_com();
-        let Ok(list) = WinEngine::AvailableRecognizerLanguages() else { return Vec::new() };
-        list.into_iter().filter_map(|l| l.LanguageTag().ok()).map(|t| t.to_string()).collect()
+        let Ok(list) = WinEngine::AvailableRecognizerLanguages() else {
+            return Vec::new();
+        };
+        list.into_iter()
+            .filter_map(|l| l.LanguageTag().ok())
+            .map(|t| t.to_string())
+            .collect()
     }
 
     fn recognize(&self, image: &OcrImage, language_tag: &str) -> Result<Vec<OcrLine>> {
         init_com();
         let max = WinEngine::MaxImageDimension().unwrap_or(10_000);
         if image.width > max || image.height > max {
-            return Err(anyhow!("image too large for Windows OCR ({}x{}, limit {max})", image.width, image.height));
+            return Err(anyhow!(
+                "image too large for Windows OCR ({}x{}, limit {max})",
+                image.width,
+                image.height
+            ));
         }
         // Windows wants BGRA.
         let mut bgra = image.rgba.clone();
@@ -60,10 +69,16 @@ impl OcrEngine for WindowsOcr {
         let writer = DataWriter::new()?;
         writer.WriteBytes(&bgra)?;
         let buffer = writer.DetachBuffer()?;
-        let bitmap = SoftwareBitmap::CreateCopyFromBuffer(&buffer, BitmapPixelFormat::Bgra8, image.width as i32, image.height as i32)?;
+        let bitmap = SoftwareBitmap::CreateCopyFromBuffer(
+            &buffer,
+            BitmapPixelFormat::Bgra8,
+            image.width as i32,
+            image.height as i32,
+        )?;
 
         let language = Language::CreateLanguage(&HSTRING::from(language_tag))?;
-        let engine = WinEngine::TryCreateFromLanguage(&language).map_err(|_| anyhow!("Windows OCR has no {language_tag}"))?;
+        let engine = WinEngine::TryCreateFromLanguage(&language)
+            .map_err(|_| anyhow!("Windows OCR has no {language_tag}"))?;
         let result = engine.RecognizeAsync(&bitmap)?.get()?;
 
         let mut lines = Vec::new();
@@ -78,7 +93,11 @@ impl OcrEngine for WindowsOcr {
             if top == f32::MAX {
                 continue;
             }
-            lines.push(OcrLine { text, top, height: bottom - top });
+            lines.push(OcrLine {
+                text,
+                top,
+                height: bottom - top,
+            });
         }
         Ok(lines)
     }

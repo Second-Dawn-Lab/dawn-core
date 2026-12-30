@@ -13,7 +13,12 @@ use crate::prompts::Prompt;
 
 fn agent(read_timeout: Duration) -> ureq::Agent {
     // No proxy, no redirects: a local server has neither, and a redirect must never lead off this computer.
-    ureq::AgentBuilder::new().timeout_connect(Duration::from_secs(3)).timeout_read(read_timeout).redirects(0).try_proxy_from_env(false).build()
+    ureq::AgentBuilder::new()
+        .timeout_connect(Duration::from_secs(3))
+        .timeout_read(read_timeout)
+        .redirects(0)
+        .try_proxy_from_env(false)
+        .build()
 }
 
 #[derive(Debug, Clone)]
@@ -25,7 +30,10 @@ pub struct Client {
 
 impl Client {
     pub fn new(endpoint: Endpoint, model: impl Into<String>) -> Self {
-        Self { endpoint, model: model.into() }
+        Self {
+            endpoint,
+            model: model.into(),
+        }
     }
 
     /// Ask for one answer, read as a stream so that `cancel` stops the generation at once (the connection is dropped and
@@ -52,7 +60,9 @@ impl Client {
                 return Err(LlmError::Cancelled);
             }
             let line = line.map_err(|e| LlmError::Server(e.to_string()))?;
-            let Some(data) = line.strip_prefix("data:") else { continue };
+            let Some(data) = line.strip_prefix("data:") else {
+                continue;
+            };
             let data = data.trim();
             if data == "[DONE]" {
                 break;
@@ -69,14 +79,19 @@ impl Client {
 
     /// `llama-server` answers `/health` with 200 once the model is loaded (503 while it loads).
     pub fn is_ready(&self) -> bool {
-        agent(Duration::from_secs(2)).get(&self.endpoint.url("/health")).call().is_ok()
+        agent(Duration::from_secs(2))
+            .get(&self.endpoint.url("/health"))
+            .call()
+            .is_ok()
     }
 }
 
 /// The text of one streamed chunk (`choices[0].delta.content`).
 fn parse_delta(data: &str) -> Option<String> {
     let v: serde_json::Value = serde_json::from_str(data).ok()?;
-    v.pointer("/choices/0/delta/content")?.as_str().map(str::to_string)
+    v.pointer("/choices/0/delta/content")?
+        .as_str()
+        .map(str::to_string)
 }
 
 #[derive(Debug, Clone, PartialEq, Deserialize, serde::Serialize)]
@@ -95,8 +110,13 @@ struct Tags {
 /// The models a local Ollama has installed, or an error when none is running there. A short timeout: this runs when
 /// the settings page opens, and nothing is installed or downloaded by it.
 pub fn ollama_models(endpoint: &Endpoint) -> Result<Vec<OllamaModel>> {
-    let response = agent(Duration::from_secs(3)).get(&endpoint.url("/api/tags")).call().map_err(|e| LlmError::Server(e.to_string()))?;
-    let tags: Tags = response.into_json().map_err(|e| LlmError::Server(e.to_string()))?;
+    let response = agent(Duration::from_secs(3))
+        .get(&endpoint.url("/api/tags"))
+        .call()
+        .map_err(|e| LlmError::Server(e.to_string()))?;
+    let tags: Tags = response
+        .into_json()
+        .map_err(|e| LlmError::Server(e.to_string()))?;
     Ok(tags.models)
 }
 
@@ -108,7 +128,10 @@ mod tests {
 
     #[test]
     fn stream_chunks_are_read() {
-        assert_eq!(parse_delta(r#"{"choices":[{"delta":{"content":"Hal"}}]}"#).as_deref(), Some("Hal"));
+        assert_eq!(
+            parse_delta(r#"{"choices":[{"delta":{"content":"Hal"}}]}"#).as_deref(),
+            Some("Hal")
+        );
         assert_eq!(parse_delta(r#"{"choices":[{"delta":{}}]}"#), None);
         assert_eq!(parse_delta("garbage"), None);
     }
@@ -127,7 +150,11 @@ mod tests {
             if let Some(head_end) = text.find("\r\n\r\n") {
                 let length = text[..head_end]
                     .lines()
-                    .find_map(|l| l.to_lowercase().strip_prefix("content-length:").and_then(|v| v.trim().parse::<usize>().ok()))
+                    .find_map(|l| {
+                        l.to_lowercase()
+                            .strip_prefix("content-length:")
+                            .and_then(|v| v.trim().parse::<usize>().ok())
+                    })
                     .unwrap_or(0);
                 if data.len() >= head_end + 4 + length {
                     return;
@@ -156,21 +183,39 @@ mod tests {
         let sse = "data: {\"choices\":[{\"delta\":{\"content\":\"Die \"}}]}\n\ndata: {\"choices\":[{\"delta\":{\"content\":\"Eule.\"}}]}\n\ndata: [DONE]\n\n";
         let ep = serve(sse, "text/event-stream");
         let client = Client::new(ep, "m");
-        let prompt = Prompt { user: "x".into(), max_tokens: 10 };
-        assert_eq!(client.complete(&prompt, &AtomicBool::new(false)).unwrap(), "Die Eule.");
-        assert_eq!(client.complete(&prompt, &AtomicBool::new(true)), Err(LlmError::Cancelled));
+        let prompt = Prompt {
+            user: "x".into(),
+            max_tokens: 10,
+        };
+        assert_eq!(
+            client.complete(&prompt, &AtomicBool::new(false)).unwrap(),
+            "Die Eule."
+        );
+        assert_eq!(
+            client.complete(&prompt, &AtomicBool::new(true)),
+            Err(LlmError::Cancelled)
+        );
     }
 
     #[test]
     fn ollama_models_are_listed() {
-        let ep = serve(r#"{"models":[{"name":"qwen3:4b","size":2500000000},{"name":"llama3.2:3b","size":2000000000}]}"#, "application/json");
+        let ep = serve(
+            r#"{"models":[{"name":"qwen3:4b","size":2500000000},{"name":"llama3.2:3b","size":2000000000}]}"#,
+            "application/json",
+        );
         let models = ollama_models(&ep).unwrap();
-        assert_eq!(models.iter().map(|m| m.name.as_str()).collect::<Vec<_>>(), ["qwen3:4b", "llama3.2:3b"]);
+        assert_eq!(
+            models.iter().map(|m| m.name.as_str()).collect::<Vec<_>>(),
+            ["qwen3:4b", "llama3.2:3b"]
+        );
     }
 
     #[test]
     fn no_server_is_an_error_not_a_hang() {
         // Port 1 on this computer: nothing listens.
-        assert!(matches!(ollama_models(&Endpoint::local(1)), Err(LlmError::Server(_))));
+        assert!(matches!(
+            ollama_models(&Endpoint::local(1)),
+            Err(LlmError::Server(_))
+        ));
     }
 }

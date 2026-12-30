@@ -55,7 +55,11 @@ impl Entry {
     pub fn short_translations(&self, max: usize) -> Vec<String> {
         let mut out: Vec<String> = Vec::new();
         for sense in &self.senses {
-            let candidates: Vec<&str> = if sense.words.is_empty() { vec![sense.gloss.as_str()] } else { sense.words.iter().map(|w| w.word.as_str()).collect() };
+            let candidates: Vec<&str> = if sense.words.is_empty() {
+                vec![sense.gloss.as_str()]
+            } else {
+                sense.words.iter().map(|w| w.word.as_str()).collect()
+            };
             for c in candidates {
                 if !c.is_empty() && !out.iter().any(|o| o == c) {
                     out.push(c.to_string());

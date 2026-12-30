@@ -28,3 +28,7 @@ Evaluated in a scratch project, release build with LTO, languages de/en/fr/es/it
 | + lingua, 7 languages (low or high accuracy, same binary) | 40.2 MB | 30.4 to 30.9 MB |
 
 Lingua is clearly more accurate on short text, but costs about 40 MB of binary and 30 MB of memory for just seven languages (its models are compiled in per language). That is large for Owl-L. Even high accuracy missed "Hallo", "hello", "Merci" and "ventana" among the seven. Options for a decision: keep `whatlang` plus the word list; or load lingua only for short text; or build a small language-ID of our own from the translation models' vocabularies.
+
+## Ukrainian and Russian
+
+Short Cyrillic text is the weak spot of a statistical detector. Ukrainian and Russian therefore have their own function words and a few greeting words in `detect.rs` (і, та, що, це, він ... against и, что, это, он ...; привіт, дякую against привет, спасибо). Tests: `ukrainian_is_told_from_russian`. Details in [ukrainian.md](ukrainian.md).

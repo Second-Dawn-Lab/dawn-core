@@ -90,7 +90,14 @@ impl Pipeline {
 
     /// One look. `read` recognizes the text of the frame; it is only called when the frame changed and is not black.
     /// `None` from it means the text could not be read (treated as no text).
-    pub fn step(&mut self, now_ms: u64, rgba: &[u8], width: u32, height: u32, read: &mut dyn FnMut() -> Option<String>) -> Step {
+    pub fn step(
+        &mut self,
+        now_ms: u64,
+        rgba: &[u8],
+        width: u32,
+        height: u32,
+        read: &mut dyn FnMut() -> Option<String>,
+    ) -> Step {
         let dark = is_black(rgba, width, height);
         let black = self.black.update(now_ms, dark, self.text_seen);
         let changed = self.change.changed(signature(rgba, width, height));
@@ -108,10 +115,18 @@ impl Pipeline {
             }
         }
         // A frame that did not change is the same text again: that is how a caption becomes stable without reading it twice.
-        let mut step = Step { black, read: did_read, idle_ms: now_ms.saturating_sub(self.last_change_ms), ..Default::default() };
+        let mut step = Step {
+            black,
+            read: did_read,
+            idle_ms: now_ms.saturating_sub(self.last_change_ms),
+            ..Default::default()
+        };
         if self.mode != MeetingMode::Off && did_read {
             // The first speaker name read in the region switches it to meeting captions (until the region is reset).
-            if parse_meeting(&split_lines(&self.last_text)).iter().any(|b| b.speaker.is_some()) {
+            if parse_meeting(&split_lines(&self.last_text))
+                .iter()
+                .any(|b| b.speaker.is_some())
+            {
                 self.meeting_active = true;
             }
         }
@@ -126,7 +141,10 @@ impl Pipeline {
                 step.cleared = !ended.is_empty();
                 step.updates.extend(ended);
             } else {
-                step.updates.extend(self.meeting.push(now_ms, &parse_meeting(&split_lines(&text))));
+                step.updates.extend(
+                    self.meeting
+                        .push(now_ms, &parse_meeting(&split_lines(&text))),
+                );
             }
             step.updates.extend(self.meeting.tick(now_ms));
             return step;
@@ -194,9 +212,20 @@ mod tests {
 
     #[test]
     fn a_caption_that_builds_up_word_by_word_is_translated_once_when_it_is_complete() {
-        let seq = [(1, "The"), (2, "The meeting"), (3, "The meeting starts"), (4, "The meeting starts at nine."), (4, ""), (4, ""), (4, "")];
+        let seq = [
+            (1, "The"),
+            (2, "The meeting"),
+            (3, "The meeting starts"),
+            (4, "The meeting starts at nine."),
+            (4, ""),
+            (4, ""),
+            (4, ""),
+        ];
         // The picture stays the same after the last word: only the changed frames are read.
-        let (lines, reads) = play(&[seq[0], seq[1], seq[2], seq[3], (4, "x"), (4, "x"), (4, "x")], 400);
+        let (lines, reads) = play(
+            &[seq[0], seq[1], seq[2], seq[3], (4, "x"), (4, "x"), (4, "x")],
+            400,
+        );
         assert_eq!(lines, ["The meeting starts at nine."]);
         assert_eq!(reads, 4, "unchanged frames are not read");
     }
@@ -215,13 +244,32 @@ mod tests {
             (3, "x"),
         ];
         let (lines, reads) = play(&seq, 400);
-        assert_eq!(lines, ["We will begin with the quarterly report.", "Please open page four.", "Questions are welcome."]);
+        assert_eq!(
+            lines,
+            [
+                "We will begin with the quarterly report.",
+                "Please open page four.",
+                "Questions are welcome."
+            ]
+        );
         assert_eq!(reads, 3);
     }
 
     #[test]
-    fn the_same_words_again_after_the_captions_cleared_are_new_but_a_static_caption_is_not_repeated() {
-        let seq = [(1, "Yes."), (1, "x"), (1, "x"), (1, "x"), (0, ""), (0, ""), (0, ""), (1, "Yes."), (1, "x"), (1, "x")];
+    fn the_same_words_again_after_the_captions_cleared_are_new_but_a_static_caption_is_not_repeated(
+    ) {
+        let seq = [
+            (1, "Yes."),
+            (1, "x"),
+            (1, "x"),
+            (1, "x"),
+            (0, ""),
+            (0, ""),
+            (0, ""),
+            (1, "Yes."),
+            (1, "x"),
+            (1, "x"),
+        ];
         let (lines, _) = play(&seq, 400);
         assert_eq!(lines, ["Yes.", "Yes."]);
     }
@@ -265,7 +313,11 @@ mod tests {
 
     // --- meeting captions ---
 
-    fn meeting_play(mode: MeetingMode, sequence: &[(usize, &str)], every_ms: u64) -> Vec<(u64, Vec<CaptionUpdate>)> {
+    fn meeting_play(
+        mode: MeetingMode,
+        sequence: &[(usize, &str)],
+        every_ms: u64,
+    ) -> Vec<(u64, Vec<CaptionUpdate>)> {
         let mut pipeline = Pipeline::new();
         pipeline.set_meeting_mode(mode);
         sequence
@@ -273,7 +325,8 @@ mod tests {
             .enumerate()
             .map(|(i, (picture, text))| {
                 let now = i as u64 * every_ms;
-                let step = pipeline.step(now, &frame(*picture), W, H, &mut || Some(text.to_string()));
+                let step =
+                    pipeline.step(now, &frame(*picture), W, H, &mut || Some(text.to_string()));
                 (now, step.updates)
             })
             .collect()
@@ -281,49 +334,115 @@ mod tests {
 
     #[test]
     fn a_growing_meeting_caption_is_passed_on_at_every_change_without_waiting_for_a_second_read() {
-        let seq = [(1, "AK
+        let seq = [
+            (
+                1,
+                "AK
 Anna Keller
-We should"), (2, "AK
+We should",
+            ),
+            (
+                2,
+                "AK
 Anna Keller
-We should look at"), (3, "AK
+We should look at",
+            ),
+            (
+                3,
+                "AK
 Anna Keller
-We should look at the numbers.")];
+We should look at the numbers.",
+            ),
+        ];
         let out = meeting_play(MeetingMode::Auto, &seq, 500);
         // The very first read already gives the text (plain subtitles would wait for a second, equal read).
         assert_eq!(out[0].1.len(), 1);
-        assert_eq!((out[0].1[0].speaker.as_deref(), out[0].1[0].text.as_str()), (Some("Anna Keller"), "We should"));
+        assert_eq!(
+            (out[0].1[0].speaker.as_deref(), out[0].1[0].text.as_str()),
+            (Some("Anna Keller"), "We should")
+        );
         assert_eq!(out[1].1[0].text, "We should look at");
         assert_eq!(out[2].1[0].text, "We should look at the numbers.");
-        assert!(out.iter().all(|(_, u)| u.iter().all(|x| x.id == 1 && !x.finished)));
+        assert!(out
+            .iter()
+            .all(|(_, u)| u.iter().all(|x| x.id == 1 && !x.finished)));
     }
 
     #[test]
     fn the_utterance_ends_after_a_pause_without_reading_again() {
-        let seq = [(1, "AK
+        let seq = [
+            (
+                1,
+                "AK
 Anna Keller
-Yes."), (1, "x"), (1, "x"), (1, "x"), (1, "x")];
+Yes.",
+            ),
+            (1, "x"),
+            (1, "x"),
+            (1, "x"),
+            (1, "x"),
+        ];
         let out = meeting_play(MeetingMode::Auto, &seq, 500);
-        let finished: Vec<u64> = out.iter().filter(|(_, u)| u.iter().any(|x| x.finished)).map(|(t, _)| *t).collect();
-        assert_eq!(finished, [2000], "1800 ms after the last change, at the next look");
+        let finished: Vec<u64> = out
+            .iter()
+            .filter(|(_, u)| u.iter().any(|x| x.finished))
+            .map(|(t, _)| *t)
+            .collect();
+        assert_eq!(
+            finished,
+            [2000],
+            "1800 ms after the last change, at the next look"
+        );
     }
 
     #[test]
     fn plain_subtitles_are_not_taken_for_a_meeting_in_auto_mode_and_off_never_is() {
-        let seq = [(1, "We will begin with
-the quarterly report."), (1, "x"), (1, "x")];
-        assert!(meeting_play(MeetingMode::Auto, &seq, 400).iter().flat_map(|(_, u)| u).all(|u| u.speaker.is_none() && u.id > u32::MAX as u64), "plain captions");
-        let named = [(1, "AK
+        let seq = [
+            (
+                1,
+                "We will begin with
+the quarterly report.",
+            ),
+            (1, "x"),
+            (1, "x"),
+        ];
+        assert!(
+            meeting_play(MeetingMode::Auto, &seq, 400)
+                .iter()
+                .flat_map(|(_, u)| u)
+                .all(|u| u.speaker.is_none() && u.id > u32::MAX as u64),
+            "plain captions"
+        );
+        let named = [(
+            1,
+            "AK
 Anna Keller
-We start now.")];
-        assert!(meeting_play(MeetingMode::Off, &named, 400).iter().flat_map(|(_, u)| u).all(|u| u.speaker.is_none()));
-        assert_eq!(meeting_play(MeetingMode::On, &seq[..1], 400)[0].1.len(), 1, "On follows any text word by word");
+We start now.",
+        )];
+        assert!(meeting_play(MeetingMode::Off, &named, 400)
+            .iter()
+            .flat_map(|(_, u)| u)
+            .all(|u| u.speaker.is_none()));
+        assert_eq!(
+            meeting_play(MeetingMode::On, &seq[..1], 400)[0].1.len(),
+            1,
+            "On follows any text word by word"
+        );
     }
 
     #[test]
     fn meeting_captions_that_go_away_end_the_utterance() {
-        let seq = [(1, "AK
+        let seq = [
+            (
+                1,
+                "AK
 Anna Keller
-That is all."), (0, ""), (0, ""), (0, "")];
+That is all.",
+            ),
+            (0, ""),
+            (0, ""),
+            (0, ""),
+        ];
         let out = meeting_play(MeetingMode::Auto, &seq, 500);
         assert!(out[2].1.iter().any(|u| u.finished), "{out:?}");
     }

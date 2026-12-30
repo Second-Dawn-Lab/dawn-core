@@ -40,7 +40,11 @@ fn first_tag<'a>(key: &'a str, name: &str) -> Option<&'a str> {
         let after = &rest[open + 1..];
         let end = after.find('>')?;
         let tag = &after[..end];
-        let element = tag.trim_start_matches('/').split([' ', '/']).next().unwrap_or("");
+        let element = tag
+            .trim_start_matches('/')
+            .split([' ', '/'])
+            .next()
+            .unwrap_or("");
         let local = element.rsplit(':').next().unwrap_or("");
         if local == name && !tag.starts_with('/') {
             return Some(tag);
@@ -53,7 +57,11 @@ fn first_tag<'a>(key: &'a str, name: &str) -> Option<&'a str> {
 /// `<w:b/>` or `<b/>` is on; `<w:b w:val="0"/>` and `val="false"` are off.
 fn flag(key: &str, name: &str) -> bool {
     match first_tag(key, name) {
-        Some(tag) => !(tag.contains("val=\"0\"") || tag.contains("val=\"false\"") || tag.contains("val=\"none\"")),
+        Some(tag) => {
+            !(tag.contains("val=\"0\"")
+                || tag.contains("val=\"false\"")
+                || tag.contains("val=\"none\""))
+        }
         None => false,
     }
 }
@@ -82,7 +90,9 @@ fn read_text(zip: &mut ZipArchive<File>, name: &str) -> Option<String> {
 /// `Id -> target` of a relationships part.
 fn relationships(zip: &mut ZipArchive<File>, rels: &str) -> HashMap<String, String> {
     let mut map = HashMap::new();
-    let Some(xml) = read_text(zip, rels) else { return map };
+    let Some(xml) = read_text(zip, rels) else {
+        return map;
+    };
     let mut reader = quick_xml::Reader::from_str(&xml);
     while let Ok(event) = reader.read_event() {
         match event {
@@ -90,7 +100,10 @@ fn relationships(zip: &mut ZipArchive<File>, rels: &str) -> HashMap<String, Stri
             Event::Start(e) | Event::Empty(e) if e.local_name().as_ref() == b"Relationship" => {
                 let (mut id, mut target) = (None, None);
                 for a in e.attributes().flatten() {
-                    let value = a.unescape_value().map(|v| v.into_owned()).unwrap_or_default();
+                    let value = a
+                        .unescape_value()
+                        .map(|v| v.into_owned())
+                        .unwrap_or_default();
                     match a.key.as_ref() {
                         b"Id" => id = Some(value),
                         b"Target" => target = Some(value),
@@ -135,8 +148,14 @@ fn rels_name(part: &str) -> String {
 
 /// The `element`s of `part` in order (`sheet` of a workbook, `sldId` of a presentation) with their `name`
 /// attribute and the part their `r:id` points to.
-pub fn ordered_targets(zip: &mut ZipArchive<File>, part: &str, element: &str) -> Vec<(Option<String>, String)> {
-    let Some(xml) = read_text(zip, part) else { return Vec::new() };
+pub fn ordered_targets(
+    zip: &mut ZipArchive<File>,
+    part: &str,
+    element: &str,
+) -> Vec<(Option<String>, String)> {
+    let Some(xml) = read_text(zip, part) else {
+        return Vec::new();
+    };
     let rels = relationships(zip, &rels_name(part));
     let mut reader = quick_xml::Reader::from_str(&xml);
     let mut out = Vec::new();
@@ -146,7 +165,10 @@ pub fn ordered_targets(zip: &mut ZipArchive<File>, part: &str, element: &str) ->
             Event::Start(e) | Event::Empty(e) if e.local_name().as_ref() == element.as_bytes() => {
                 let (mut name, mut rid) = (None, None);
                 for a in e.attributes().flatten() {
-                    let value = a.unescape_value().map(|v| v.into_owned()).unwrap_or_default();
+                    let value = a
+                        .unescape_value()
+                        .map(|v| v.into_owned())
+                        .unwrap_or_default();
                     let key = a.key.as_ref();
                     if key == b"name" {
                         name = Some(value);
@@ -172,9 +194,14 @@ pub fn starts_of(xml: &str, name: &str, attr: Option<&str>) -> Vec<(usize, Optio
         let at = reader.buffer_position() as usize;
         match reader.read_event() {
             Ok(Event::Eof) | Err(_) => break,
-            Ok(Event::Start(e)) | Ok(Event::Empty(e)) if e.local_name().as_ref() == name.as_bytes() => {
+            Ok(Event::Start(e)) | Ok(Event::Empty(e))
+                if e.local_name().as_ref() == name.as_bytes() =>
+            {
                 let value = attr.and_then(|wanted| {
-                    e.attributes().flatten().find(|a| a.key.as_ref() == wanted.as_bytes()).and_then(|a| a.unescape_value().ok().map(|v| v.into_owned()))
+                    e.attributes()
+                        .flatten()
+                        .find(|a| a.key.as_ref() == wanted.as_bytes())
+                        .and_then(|a| a.unescape_value().ok().map(|v| v.into_owned()))
                 });
                 out.push((at, value));
             }
@@ -188,7 +215,9 @@ pub fn starts_of(xml: &str, name: &str, attr: Option<&str>) -> Vec<(usize, Optio
 pub fn shared_string_cells(zip: &mut ZipArchive<File>) -> HashMap<usize, (String, String)> {
     let mut map = HashMap::new();
     for (name, part) in ordered_targets(zip, "xl/workbook.xml", "sheet") {
-        let Some(xml) = read_text(zip, &part) else { continue };
+        let Some(xml) = read_text(zip, &part) else {
+            continue;
+        };
         let mut reader = quick_xml::Reader::from_str(&xml);
         let mut cell: Option<(String, bool)> = None;
         let mut in_value = false;
@@ -199,18 +228,26 @@ pub fn shared_string_cells(zip: &mut ZipArchive<File>) -> HashMap<usize, (String
                     let (mut r, mut shared) = (String::new(), false);
                     for a in e.attributes().flatten() {
                         match a.key.as_ref() {
-                            b"r" => r = a.unescape_value().map(|v| v.into_owned()).unwrap_or_default(),
+                            b"r" => {
+                                r = a
+                                    .unescape_value()
+                                    .map(|v| v.into_owned())
+                                    .unwrap_or_default()
+                            }
                             b"t" => shared = a.value.as_ref() == b"s",
                             _ => {}
                         }
                     }
                     cell = Some((r, shared));
                 }
-                Event::Start(e) if e.local_name().as_ref() == b"v" => in_value = cell.as_ref().is_some_and(|c| c.1),
+                Event::Start(e) if e.local_name().as_ref() == b"v" => {
+                    in_value = cell.as_ref().is_some_and(|c| c.1)
+                }
                 Event::Text(t) if in_value => {
                     if let (Some((r, _)), Ok(text)) = (cell.as_ref(), t.decode()) {
                         if let Ok(index) = text.trim().parse::<usize>() {
-                            map.entry(index).or_insert_with(|| (name.clone().unwrap_or_default(), r.clone()));
+                            map.entry(index)
+                                .or_insert_with(|| (name.clone().unwrap_or_default(), r.clone()));
                         }
                     }
                 }
@@ -225,13 +262,19 @@ pub fn shared_string_cells(zip: &mut ZipArchive<File>) -> HashMap<usize, (String
 
 /// `1`-based position of every presentation slide part (`ppt/slides/slide3.xml` -> 1), in presentation order.
 pub fn slide_positions(zip: &mut ZipArchive<File>) -> HashMap<String, usize> {
-    ordered_targets(zip, "ppt/presentation.xml", "sldId").into_iter().enumerate().map(|(i, (_, part))| (part, i + 1)).collect()
+    ordered_targets(zip, "ppt/presentation.xml", "sldId")
+        .into_iter()
+        .enumerate()
+        .map(|(i, (_, part))| (part, i + 1))
+        .collect()
 }
 
 /// The slide a notes page belongs to.
 pub fn notes_slide(zip: &mut ZipArchive<File>, notes_part: &str) -> Option<String> {
     let rels = relationships(zip, &rels_name(notes_part));
-    rels.values().find(|t| t.contains("slides/slide")).map(|t| resolve_target(notes_part, t))
+    rels.values()
+        .find(|t| t.contains("slides/slide"))
+        .map(|t| resolve_target(notes_part, t))
 }
 
 #[cfg(test)]
@@ -248,15 +291,30 @@ mod tests {
         assert!(style_from_key(r#"<a:rPr lang="en-US" b="1" i="1"><a:solidFill/></a:rPr>"#).bold);
         assert!(style_from_key(r#"<a:rPr b="1" i="1"/>"#).italic);
         assert!(style_from_key(r#"<w:rPr><w:rStyle w:val="Hyperlink"/></w:rPr>"#).link);
-        assert!(!style_from_key("<w:rPr><w:sz w:val=\"22\"/></w:rPr>").bold, "a size is not bold");
-        assert!(!style_from_key("<w:rPr><w:bCs/></w:rPr>").bold, "complex-script bold is another element");
+        assert!(
+            !style_from_key("<w:rPr><w:sz w:val=\"22\"/></w:rPr>").bold,
+            "a size is not bold"
+        );
+        assert!(
+            !style_from_key("<w:rPr><w:bCs/></w:rPr>").bold,
+            "complex-script bold is another element"
+        );
     }
 
     #[test]
     fn relationship_targets_resolve_like_the_package_format_says() {
-        assert_eq!(resolve_target("ppt/presentation.xml", "slides/slide1.xml"), "ppt/slides/slide1.xml");
-        assert_eq!(resolve_target("ppt/notesSlides/notesSlide1.xml", "../slides/slide5.xml"), "ppt/slides/slide5.xml");
-        assert_eq!(resolve_target("xl/workbook.xml", "/xl/worksheets/sheet2.xml"), "xl/worksheets/sheet2.xml");
+        assert_eq!(
+            resolve_target("ppt/presentation.xml", "slides/slide1.xml"),
+            "ppt/slides/slide1.xml"
+        );
+        assert_eq!(
+            resolve_target("ppt/notesSlides/notesSlide1.xml", "../slides/slide5.xml"),
+            "ppt/slides/slide5.xml"
+        );
+        assert_eq!(
+            resolve_target("xl/workbook.xml", "/xl/worksheets/sheet2.xml"),
+            "xl/worksheets/sheet2.xml"
+        );
         assert_eq!(rels_name("xl/workbook.xml"), "xl/_rels/workbook.xml.rels");
     }
 
@@ -264,7 +322,13 @@ mod tests {
     fn start_tags_are_found_with_their_offsets_and_an_attribute() {
         let xml = r#"<worksheet><sheetData><row><c r="A1" t="s"><v>0</v></c><x:c r="B5"><v>1</v></x:c></row></sheetData></worksheet>"#;
         let found = starts_of(xml, "c", Some("r"));
-        assert_eq!(found.iter().map(|(_, r)| r.clone().unwrap()).collect::<Vec<_>>(), ["A1", "B5"]);
+        assert_eq!(
+            found
+                .iter()
+                .map(|(_, r)| r.clone().unwrap())
+                .collect::<Vec<_>>(),
+            ["A1", "B5"]
+        );
         assert!(found[0].0 < found[1].0);
         assert!(xml[found[1].0..].starts_with("<x:c"));
     }
